@@ -1,0 +1,3 @@
+-DUSER_SETUP_LOADED
+-include C:/Users/Justin/Documents/Arduino/mrbob/tft_espi_local_setup.h
+-DLV_MEM_SIZE=131072
