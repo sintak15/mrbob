@@ -179,8 +179,56 @@ static const uint16_t SCREEN_HEIGHT = 320;
 #define ASSISTANT_LOCAL_WAKE_NOISE_FLOOR_MAX_RISE 1.30f
 #endif
 
+#ifndef ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_MIN
+#define ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_MIN 0.0038f
+#endif
+
+#ifndef ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_STREAK
+#define ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_STREAK 4
+#endif
+
+#ifndef ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_RECOVER_COOLDOWN_MS
+#define ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_RECOVER_COOLDOWN_MS 18000
+#endif
+
+#ifndef ASSISTANT_LOCAL_WAKE_ACCEPT_WAKEWORD_EVENTS
+#define ASSISTANT_LOCAL_WAKE_ACCEPT_WAKEWORD_EVENTS 1
+#endif
+
+#ifndef ASSISTANT_VAD_NOISE_MULTIPLIER
+#define ASSISTANT_VAD_NOISE_MULTIPLIER 2.6f
+#endif
+
 #ifndef ASSISTANT_TFT_INVERT_COLORS
 #define ASSISTANT_TFT_INVERT_COLORS 1
+#endif
+
+#ifndef ASSISTANT_PHYSICAL_INPUT_ENABLED
+#define ASSISTANT_PHYSICAL_INPUT_ENABLED 1
+#endif
+
+#ifndef ASSISTANT_MANUAL_TEXT_INPUT_ENABLED
+#define ASSISTANT_MANUAL_TEXT_INPUT_ENABLED 0
+#endif
+
+#ifndef ASSISTANT_NOTES_SECTION_ENABLED
+#define ASSISTANT_NOTES_SECTION_ENABLED 0
+#endif
+
+#ifndef ASSISTANT_TOUCH_SWAP_XY
+#define ASSISTANT_TOUCH_SWAP_XY 0
+#endif
+
+#ifndef ASSISTANT_TOUCH_FLIP_X
+#define ASSISTANT_TOUCH_FLIP_X 0
+#endif
+
+#ifndef ASSISTANT_TOUCH_FLIP_Y_PORTRAIT
+#define ASSISTANT_TOUCH_FLIP_Y_PORTRAIT 0
+#endif
+
+#ifndef ASSISTANT_TOUCH_FLIP_Y_LANDSCAPE
+#define ASSISTANT_TOUCH_FLIP_Y_LANDSCAPE 0
 #endif
 
 static const uint32_t CAPTURE_SAMPLE_RATE = 16000;
@@ -210,14 +258,23 @@ static const uint32_t WIFI_POLL_INTERVAL_MS = 700;
 static const uint32_t WIFI_RETRY_BASE_MS = 2000;
 static const uint32_t WIFI_RETRY_MAX_MS = 60000;
 static const uint32_t WIFI_CONNECT_TIMEOUT_MS = 12000;
-static const uint32_t LOCAL_WAKE_COOLDOWN_MS = 1800;
+static const uint8_t WIFI_AUTH_WARN_STREAK = 3;
+#ifndef ASSISTANT_LOCAL_WAKE_COOLDOWN_MS
+#define ASSISTANT_LOCAL_WAKE_COOLDOWN_MS 1800
+#endif
+static const uint32_t LOCAL_WAKE_COOLDOWN_MS = ASSISTANT_LOCAL_WAKE_COOLDOWN_MS;
 static const uint32_t HANDSFREE_VAD_POLL_INTERVAL_MS = 120;
-static const uint32_t HANDSFREE_VAD_COOLDOWN_MS = 2600;
+#ifndef ASSISTANT_HANDSFREE_VAD_COOLDOWN_MS
+#define ASSISTANT_HANDSFREE_VAD_COOLDOWN_MS 2600
+#endif
+static const uint32_t HANDSFREE_VAD_COOLDOWN_MS = ASSISTANT_HANDSFREE_VAD_COOLDOWN_MS;
 static const uint32_t RUNTIME_HEALTH_POLL_MS = 1000;
 static const uint32_t WATCHDOG_STRIKE_WINDOW_MS = 8UL * 60UL * 1000UL;
 static const uint16_t UI_STATUS_BAR_HEIGHT = 34;
 static const uint16_t UI_NAV_BAR_HEIGHT = 40;
 static const uint16_t UI_CONTENT_HEIGHT = SCREEN_HEIGHT - UI_STATUS_BAR_HEIGHT - UI_NAV_BAR_HEIGHT;
+static const uint16_t UI_WIFI_KEYBOARD_HEIGHT = 132;
+static const uint8_t UI_WIFI_SCAN_RESULT_MAX = 3;
 static const uint8_t UI_NAV_HISTORY_MAX = 16;
 static const uint16_t UI_TAB_INDEX_LAUNCHER = 0;
 static const uint16_t UI_TAB_INDEX_TODO = 1;
@@ -242,6 +299,8 @@ enum : int {
 };
 static const sr_cmd_t kLocalWakeCommands[] = {
     {SR_CMD_WAKE_BOB, "mister bob", "MgSTk BnB"},
+    {SR_CMD_WAKE_BOB, "mr bob", "MgSTk BnB"},
+    {SR_CMD_WAKE_BOB, "hey bob", "hd BnB"},
 };
 static const sr_mode_t LOCAL_WAKE_SR_MODE = SR_MODE_COMMAND;
 #endif
@@ -270,19 +329,7 @@ static lv_obj_t* uiLabelStatusSync = nullptr;
 static lv_obj_t* uiLabelStatusVoice = nullptr;
 static lv_obj_t* uiBtnNavHome = nullptr;
 static lv_obj_t* uiBtnNavBack = nullptr;
-enum class LauncherSubmenu : uint8_t {
-  None = 0,
-  Notes = 1,
-  Transcribe = 2,
-  System = 3,
-};
-static LauncherSubmenu uiLauncherSubmenu = LauncherSubmenu::None;
 static lv_obj_t* uiLauncherMainGrid = nullptr;
-static lv_obj_t* uiLauncherSubmenuPanel = nullptr;
-static lv_obj_t* uiLauncherSubmenuTitle = nullptr;
-static lv_obj_t* uiLauncherSubmenuDailyGrid = nullptr;
-static lv_obj_t* uiLauncherSubmenuVoiceGrid = nullptr;
-static lv_obj_t* uiLauncherSubmenuSystemGrid = nullptr;
 static lv_obj_t* uiLabelLauncherState = nullptr;
 static lv_obj_t* uiLabelLauncherWifi = nullptr;
 static lv_obj_t* uiLabelLauncherHint = nullptr;
@@ -300,6 +347,7 @@ static lv_obj_t* uiKbNotesEditor = nullptr;
 static lv_obj_t* uiBtnNotesNew = nullptr;
 static lv_obj_t* uiBtnNotesSave = nullptr;
 static lv_obj_t* uiBtnNotesKeyboard = nullptr;
+static lv_obj_t* uiBtnNotesClear = nullptr;
 static lv_obj_t* uiLabelAssistantState = nullptr;
 static lv_obj_t* uiLabelAssistantDetail = nullptr;
 static lv_obj_t* uiLabelAssistantWifi = nullptr;
@@ -315,6 +363,15 @@ static lv_obj_t* uiBtnControlWifi = nullptr;
 static lv_obj_t* uiBtnControlRecover = nullptr;
 static lv_obj_t* uiBtnConfigRecordSd = nullptr;
 static lv_obj_t* uiLabelConfigRecordSd = nullptr;
+static lv_obj_t* uiConfigWifiOverlay = nullptr;
+static lv_obj_t* uiLabelConfigWifiStatus = nullptr;
+static lv_obj_t* uiTaConfigWifiSsid = nullptr;
+static lv_obj_t* uiTaConfigWifiPassword = nullptr;
+static lv_obj_t* uiKbConfigWifi = nullptr;
+static lv_obj_t* uiBtnConfigWifiScan = nullptr;
+static lv_obj_t* uiPanelConfigWifiApList = nullptr;
+static lv_obj_t* uiBtnConfigWifiApList[UI_WIFI_SCAN_RESULT_MAX] = {nullptr};
+static lv_obj_t* uiLabelConfigWifiApList[UI_WIFI_SCAN_RESULT_MAX] = {nullptr};
 static lv_obj_t* uiBtnRecorderToggle = nullptr;
 static lv_obj_t* uiLabelRecorderToggle = nullptr;
 static lv_obj_t* uiLabelRecorderStatus = nullptr;
@@ -329,6 +386,8 @@ static lv_obj_t* uiLabelDiagnosticsStageA = nullptr;
 static lv_obj_t* uiLabelDiagnosticsStageB = nullptr;
 static lv_obj_t* uiLabelDiagnosticsMic = nullptr;
 static lv_obj_t* uiLabelDiagnosticsRuntime = nullptr;
+static lv_obj_t* uiBtnDiagnosticsTouchMap = nullptr;
+static lv_obj_t* uiLabelDiagnosticsTouchMap = nullptr;
 static lv_obj_t* uiTaTranscript = nullptr;
 static lv_obj_t* uiTaReply = nullptr;
 static bool uiActionCapture = false;
@@ -343,12 +402,23 @@ static bool uiActionNotesClear = false;
 static bool uiActionNotesNew = false;
 static bool uiActionNotesSave = false;
 static bool uiActionNotesToggleKeyboard = false;
+static bool uiActionNotesVoiceCapture = false;
 static bool uiActionRecordToSd = false;
 static bool uiActionRecorderToggle = false;
 static bool uiActionRecorderPrevFile = false;
 static bool uiActionRecorderNextFile = false;
 static bool uiActionRecorderRefresh = false;
 static bool uiActionRecorderTranscribe = false;
+static bool uiActionTouchCycleMap = false;
+static bool uiActionConfigWifiOpen = false;
+static bool uiActionConfigWifiClose = false;
+static bool uiActionConfigWifiSave = false;
+static bool uiActionConfigWifiConnect = false;
+static bool uiActionConfigWifiForget = false;
+static bool uiActionConfigWifiScan = false;
+static int8_t uiActionConfigWifiSelectAp = -1;
+static bool uiConfigWifiVisible = false;
+static bool uiConfigWifiKeyboardVisible = false;
 static uint16_t uiCurrentTabIndex = UI_TAB_INDEX_LAUNCHER;
 static uint16_t uiNavHistory[UI_NAV_HISTORY_MAX] = {0};
 static uint8_t uiNavHistoryDepth = 0;
@@ -381,6 +451,8 @@ static volatile bool localWakeTriggerPending = false;
 static volatile uint32_t localWakeTriggerAtMs = 0;
 static volatile int localWakeCommandId = -1;
 static volatile int localWakePhraseId = -1;
+static volatile float localWakeTriggerRms = 0.0f;
+static volatile float localWakeTriggerPeak = 0.0f;
 static uint8_t handsFreeVadActiveFrames = 0;
 static uint32_t handsFreeCooldownUntilMs = 0;
 static uint32_t handsFreeVadLastPollMs = 0;
@@ -397,16 +469,33 @@ static uint32_t localWakeHealthLastPollMs = 0;
 static uint32_t localWakeLastOkObserved = 0;
 static uint32_t localWakeLastOkAdvanceMs = 0;
 static uint32_t localWakeLastRearmMs = 0;
+static uint8_t localWakeLowRawPeakStreak = 0;
+static uint32_t localWakeLastMicRecoverMs = 0;
 static float localWakeNoiseFloorRms = 0.0f;
 static float localWakeNoiseFloorPeak = 0.0f;
+static uint8_t localWakeSuppressBurstCount = 0;
+static uint32_t localWakeSuppressLastAtMs = 0;
 
 static bool bootPressed = false;
 static uint32_t bootLastTriggerMs = 0;
+static uint32_t bootPressedAtMs = 0;
+static bool bootLongPressHandled = false;
 
 static String configuredSsid;
 static String configuredPassword;
 static String reconnectSsid;
 static String reconnectPassword;
+static uint8_t wifiLastDisconnectReason = 0;
+static uint32_t wifiLastDisconnectAtMs = 0;
+static uint32_t wifiLastScanAtMs = 0;
+static uint8_t wifiAuthFailureStreak = 0;
+static uint8_t wifiConnectTargetRotate = 0;
+static bool wifiProfileFromPrefs = false;
+static bool wifiFallbackToSecretsAttempted = false;
+static String uiWifiScanSsid[UI_WIFI_SCAN_RESULT_MAX];
+static int32_t uiWifiScanRssi[UI_WIFI_SCAN_RESULT_MAX] = {0};
+static bool uiWifiScanSecure[UI_WIFI_SCAN_RESULT_MAX] = {false};
+static uint8_t uiWifiScanCount = 0;
 
 static bool wifiReconnectPending = false;
 static uint8_t wifiReconnectFailures = 0;
@@ -445,6 +534,12 @@ static String notesText;
 static String notesActivePath;
 static uint32_t notesFileIndex = 0;
 static bool notesKeyboardVisible = false;
+static bool notesManualLandscapeMode = false;
+static bool notesVoiceCaptureAppendPending = false;
+static bool touchSwapXY = (ASSISTANT_TOUCH_SWAP_XY != 0);
+static bool touchFlipX = (ASSISTANT_TOUCH_FLIP_X != 0);
+static bool touchFlipYPortrait = (ASSISTANT_TOUCH_FLIP_Y_PORTRAIT != 0);
+static bool touchFlipYLandscape = (ASSISTANT_TOUCH_FLIP_Y_LANDSCAPE != 0);
 
 static bool uiDirty = true;
 static uint32_t lastUiDrawMs = 0;
@@ -455,6 +550,12 @@ static uint16_t touchDebugLastY = 0xFFFF;
 static uint32_t touchDebugPressCount = 0;
 static uint32_t touchDebugReadCalls = 0;
 static uint32_t touchDebugLastStatsMs = 0;
+static uint16_t touchRawMinX = 0xFFFF;
+static uint16_t touchRawMinY = 0xFFFF;
+static uint16_t touchRawMaxX = 0;
+static uint16_t touchRawMaxY = 0;
+static uint16_t touchRawSamples = 0;
+static bool touchAutoAxisChecked = false;
 
 static int16_t* captureBuffer = nullptr;
 static size_t captureBufferCapacity = 0;
@@ -710,6 +811,19 @@ void refreshSdRecorderFileList(bool preserveSelection);
 void uiSetRecorderStatus(const String& text);
 void uiShowNotesKeyboard(bool show);
 void uiBeginNewNoteDraft(bool showKeyboard);
+void appendNoteEntry(const char* source, const String& text);
+void uiShowConfigWifiSubmenu(bool show);
+void uiSetConfigWifiStatus(const String& text);
+void uiRenderConfigWifiApList();
+void uiSetConfigWifiKeyboardVisible(bool show, lv_obj_t* target);
+void registerWifiEventDebugHandlers();
+void maybeLogWifiScan(const String& targetSsid, bool force);
+bool pauseLocalWakeEngine();
+void resumeLocalWakeEngine();
+bool isWifiAuthFailureReason(uint8_t reasonCode);
+String formatMacAddress(const uint8_t* macAddr, size_t macLen);
+bool selectWifiConnectTarget(const String& targetSsid, uint8_t* outBssid, int32_t& outChannel, int32_t& outRssi);
+bool isSsidVisibleNow(const String& targetSsid);
 
 void drawScreen(bool force) {
   const uint32_t nowMs = millis();
@@ -797,24 +911,120 @@ const char* uiStateHint(AssistantState s) {
 }
 
 TouchPoint mapTouchToRotation0(const TouchPoint& raw) {
-  int mappedX = raw.x;
-  int mappedY = raw.y;
+  int portraitX = raw.x;
+  int portraitY = raw.y;
+
+  if (touchSwapXY) {
+    const int tmp = portraitX;
+    portraitX = portraitY;
+    portraitY = tmp;
+  }
+
+  if (touchFlipX) {
+    portraitX = static_cast<int>(SCREEN_WIDTH) - 1 - portraitX;
+  }
+
+  // Keep touch-axis polarity consistent between portrait and notes-landscape.
+  // A separate landscape Y flip on this panel tends to invert keyboard mode.
+  const bool flipY = touchFlipYPortrait;
+  if (flipY) {
+    portraitY = static_cast<int>(SCREEN_HEIGHT) - 1 - portraitY;
+  }
+
+  if (portraitX < 0) {
+    portraitX = 0;
+  }
+  if (portraitX >= SCREEN_WIDTH) {
+    portraitX = SCREEN_WIDTH - 1;
+  }
+  if (portraitY < 0) {
+    portraitY = 0;
+  }
+  if (portraitY >= SCREEN_HEIGHT) {
+    portraitY = SCREEN_HEIGHT - 1;
+  }
+
+  int mappedX = portraitX;
+  int mappedY = portraitY;
+  lv_disp_t* disp = lv_disp_get_default();
+  lv_disp_rot_t dispRot = LV_DISP_ROT_NONE;
+  if (disp) {
+    dispRot = lv_disp_get_rotation(disp);
+  }
+  switch (dispRot) {
+    case LV_DISP_ROT_90:
+      mappedX = portraitY;
+      mappedY = static_cast<int>(SCREEN_WIDTH) - 1 - portraitX;
+      break;
+    case LV_DISP_ROT_180:
+      mappedX = static_cast<int>(SCREEN_WIDTH) - 1 - portraitX;
+      mappedY = static_cast<int>(SCREEN_HEIGHT) - 1 - portraitY;
+      break;
+    case LV_DISP_ROT_270:
+      mappedX = static_cast<int>(SCREEN_HEIGHT) - 1 - portraitY;
+      mappedY = portraitX;
+      break;
+    case LV_DISP_ROT_NONE:
+    default:
+      break;
+  }
+
+  int maxX = static_cast<int>(SCREEN_WIDTH) - 1;
+  int maxY = static_cast<int>(SCREEN_HEIGHT) - 1;
+  if (disp) {
+    const lv_coord_t dispW = lv_disp_get_hor_res(disp);
+    const lv_coord_t dispH = lv_disp_get_ver_res(disp);
+    if (dispW > 0) {
+      maxX = static_cast<int>(dispW) - 1;
+    }
+    if (dispH > 0) {
+      maxY = static_cast<int>(dispH) - 1;
+    }
+  }
+
   if (mappedX < 0) {
     mappedX = 0;
   }
-  if (mappedX >= SCREEN_WIDTH) {
-    mappedX = SCREEN_WIDTH - 1;
+  if (mappedX > maxX) {
+    mappedX = maxX;
   }
   if (mappedY < 0) {
     mappedY = 0;
   }
-  if (mappedY >= SCREEN_HEIGHT) {
-    mappedY = SCREEN_HEIGHT - 1;
+  if (mappedY > maxY) {
+    mappedY = maxY;
   }
   return {
       static_cast<uint16_t>(mappedX),
       static_cast<uint16_t>(mappedY),
   };
+}
+
+uint8_t touchMapProfile() {
+  return touchSwapXY ? 1 : 0;
+}
+
+void applyTouchMapProfile(uint8_t profile) {
+  touchSwapXY = (profile & 0x01) != 0;
+  // Keep flips fixed; only auto-calibrate axis swap.
+  touchFlipX = false;
+  touchFlipYPortrait = false;
+  touchFlipYLandscape = false;
+}
+
+uint8_t cycleTouchMapProfile() {
+  touchSwapXY = !touchSwapXY;
+  touchFlipX = false;
+  touchFlipYPortrait = false;
+  touchFlipYLandscape = false;
+  saveTouchConfig();
+  return touchMapProfile();
+}
+
+String touchMapProfileText() {
+  String text = String("Touch Map ") + String(touchMapProfile() + 1) + "/2";
+  text += touchSwapXY ? " (swap)" : " (normal)";
+  return text;
 }
 
 void lvglFlushCb(lv_disp_drv_t* disp, const lv_area_t* area, lv_color_t* color_p) {
@@ -835,6 +1045,10 @@ void lvglFlushCb(lv_disp_drv_t* disp, const lv_area_t* area, lv_color_t* color_p
 
 void lvglTouchReadCb(lv_indev_drv_t* drv, lv_indev_data_t* data) {
   (void)drv;
+#if ASSISTANT_PHYSICAL_INPUT_ENABLED == 0
+  data->state = LV_INDEV_STATE_REL;
+  return;
+#endif
   touchDebugReadCalls++;
   if (!touchReady) {
     data->state = LV_INDEV_STATE_REL;
@@ -845,6 +1059,58 @@ void lvglTouchReadCb(lv_indev_drv_t* drv, lv_indev_data_t* data) {
   if (!touch.readPoint(raw)) {
     data->state = LV_INDEV_STATE_REL;
     return;
+  }
+
+  if (raw.x < touchRawMinX) {
+    touchRawMinX = raw.x;
+  }
+  if (raw.y < touchRawMinY) {
+    touchRawMinY = raw.y;
+  }
+  if (raw.x > touchRawMaxX) {
+    touchRawMaxX = raw.x;
+  }
+  if (raw.y > touchRawMaxY) {
+    touchRawMaxY = raw.y;
+  }
+  if (touchRawSamples < 0xFFFF) {
+    touchRawSamples++;
+  }
+
+  if (!touchAutoAxisChecked && touchRawSamples >= 18) {
+    const uint16_t widthGuard = static_cast<uint16_t>(SCREEN_WIDTH + 8);
+    const bool rawXLooksWide = touchRawMaxX > widthGuard;
+    const bool rawYLooksWide = touchRawMaxY > widthGuard;
+    const uint16_t rawRangeX = touchRawMaxX >= touchRawMinX ? (touchRawMaxX - touchRawMinX) : 0;
+    const uint16_t rawRangeY = touchRawMaxY >= touchRawMinY ? (touchRawMaxY - touchRawMinY) : 0;
+    const bool rangeSuggestsSwapOn = rawRangeX > static_cast<uint16_t>(rawRangeY + 28);
+    const bool rangeSuggestsSwapOff = rawRangeY > static_cast<uint16_t>(rawRangeX + 28);
+    const bool shouldEnableSwap =
+        !touchSwapXY &&
+        ((rawXLooksWide && !rawYLooksWide) || rangeSuggestsSwapOn);
+    const bool shouldDisableSwap =
+        touchSwapXY &&
+        ((rawYLooksWide && !rawXLooksWide) || rangeSuggestsSwapOff);
+    if (shouldEnableSwap) {
+      touchSwapXY = true;
+      saveTouchConfig();
+      Serial.println(
+          String("[TOUCH] auto-axis swap enabled rawX[") + touchRawMinX + "," + touchRawMaxX +
+          "] rawY[" + touchRawMinY + "," + touchRawMaxY + "]");
+    } else if (shouldDisableSwap) {
+      touchSwapXY = false;
+      saveTouchConfig();
+      Serial.println(
+          String("[TOUCH] auto-axis swap disabled rawX[") + touchRawMinX + "," + touchRawMaxX +
+          "] rawY[" + touchRawMinY + "," + touchRawMaxY + "]");
+    } else {
+      Serial.println(
+          String("[TOUCH] auto-axis check rawX[") + touchRawMinX + "," + touchRawMaxX +
+          "] rawY[" + touchRawMinY + "," + touchRawMaxY +
+          "] rangeX=" + rawRangeX +
+          " rangeY=" + rawRangeY);
+    }
+    touchAutoAxisChecked = true;
   }
 
   const TouchPoint mapped = mapTouchToRotation0(raw);
@@ -862,8 +1128,9 @@ void lvglTouchReadCb(lv_indev_drv_t* drv, lv_indev_data_t* data) {
     touchDebugLastY = mapped.y;
     touchDebugPressCount++;
     Serial.println(
-        String("[TOUCH] x=") + mapped.x +
-        " y=" + mapped.y +
+        String("[TOUCH] raw=") + raw.x + "," + raw.y +
+        " map=" + mapped.x + "," + mapped.y +
+        " p=" + (touchMapProfile() + 1) +
         " count=" + touchDebugPressCount);
   }
 }
@@ -919,6 +1186,112 @@ void uiSetNotesItems(const String& text) {
   uiDirty = true;
 }
 
+void uiSetConfigWifiStatus(const String& text) {
+  if (uiLabelConfigWifiStatus) {
+    lv_label_set_text(uiLabelConfigWifiStatus, clipText(text, 80).c_str());
+  }
+  uiDirty = true;
+}
+
+String uiFormatConfigWifiApLabel(uint8_t index) {
+  if (index >= uiWifiScanCount) {
+    return "";
+  }
+  String line = clipText(uiWifiScanSsid[index], 18);
+  line += "  ";
+  line += String(uiWifiScanRssi[index]);
+  line += "dBm ";
+  line += uiWifiScanSecure[index] ? "lock" : "open";
+  return line;
+}
+
+void uiRenderConfigWifiApList() {
+  if (!uiBtnConfigWifiScan || !uiPanelConfigWifiApList) {
+    return;
+  }
+
+  if (uiConfigWifiKeyboardVisible) {
+    lv_obj_add_flag(uiBtnConfigWifiScan, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(uiPanelConfigWifiApList, LV_OBJ_FLAG_HIDDEN);
+    uiDirty = true;
+    return;
+  }
+
+  lv_obj_clear_flag(uiBtnConfigWifiScan, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_clear_flag(uiPanelConfigWifiApList, LV_OBJ_FLAG_HIDDEN);
+
+  for (uint8_t i = 0; i < UI_WIFI_SCAN_RESULT_MAX; ++i) {
+    if (!uiBtnConfigWifiApList[i] || !uiLabelConfigWifiApList[i]) {
+      continue;
+    }
+
+    if (i < uiWifiScanCount) {
+      const String rowText = uiFormatConfigWifiApLabel(i);
+      lv_label_set_text(uiLabelConfigWifiApList[i], rowText.c_str());
+      lv_obj_clear_state(uiBtnConfigWifiApList[i], LV_STATE_DISABLED);
+      lv_obj_clear_flag(uiBtnConfigWifiApList[i], LV_OBJ_FLAG_HIDDEN);
+    } else if (i == 0) {
+      lv_label_set_text(uiLabelConfigWifiApList[i], "No APs yet. Tap Scan APs.");
+      lv_obj_add_state(uiBtnConfigWifiApList[i], LV_STATE_DISABLED);
+      lv_obj_clear_flag(uiBtnConfigWifiApList[i], LV_OBJ_FLAG_HIDDEN);
+    } else {
+      lv_obj_add_flag(uiBtnConfigWifiApList[i], LV_OBJ_FLAG_HIDDEN);
+    }
+  }
+  uiDirty = true;
+}
+
+void uiSetConfigWifiKeyboardVisible(bool show, lv_obj_t* target) {
+  if (show) {
+    if (!target) {
+      target = uiTaConfigWifiSsid;
+    }
+    if (uiKbConfigWifi) {
+      lv_keyboard_set_textarea(uiKbConfigWifi, target);
+      lv_obj_clear_flag(uiKbConfigWifi, LV_OBJ_FLAG_HIDDEN);
+    }
+    uiConfigWifiKeyboardVisible = true;
+  } else {
+    if (uiKbConfigWifi) {
+      lv_keyboard_set_textarea(uiKbConfigWifi, nullptr);
+      lv_obj_add_flag(uiKbConfigWifi, LV_OBJ_FLAG_HIDDEN);
+    }
+    uiConfigWifiKeyboardVisible = false;
+  }
+  uiRenderConfigWifiApList();
+  uiDirty = true;
+}
+
+void uiShowConfigWifiSubmenu(bool show) {
+  if (!uiConfigWifiOverlay) {
+    return;
+  }
+  if (show) {
+    if (uiTaConfigWifiSsid) {
+      lv_textarea_set_text(uiTaConfigWifiSsid, configuredSsid.c_str());
+    }
+    if (uiTaConfigWifiPassword) {
+      lv_textarea_set_text(uiTaConfigWifiPassword, configuredPassword.c_str());
+    }
+    if (WiFi.status() == WL_CONNECTED) {
+      uiSetConfigWifiStatus(String("Connected: ") + WiFi.SSID());
+    } else if (configuredSsid.length() > 0) {
+      uiSetConfigWifiStatus(String("Saved: ") + configuredSsid);
+    } else {
+      uiSetConfigWifiStatus("Scan APs or enter Wi-Fi SSID and password");
+    }
+    uiSetConfigWifiKeyboardVisible(false, nullptr);
+    lv_obj_clear_flag(uiConfigWifiOverlay, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(uiConfigWifiOverlay);
+    uiConfigWifiVisible = true;
+  } else {
+    uiSetConfigWifiKeyboardVisible(false, nullptr);
+    lv_obj_add_flag(uiConfigWifiOverlay, LV_OBJ_FLAG_HIDDEN);
+    uiConfigWifiVisible = false;
+  }
+  uiDirty = true;
+}
+
 void uiPushNavHistory(uint16_t tabIndex) {
   if (tabIndex >= UI_TAB_COUNT) {
     return;
@@ -946,73 +1319,21 @@ uint16_t uiPopNavHistory(uint16_t fallbackTab) {
   return fallbackTab;
 }
 
-void uiSetLauncherSubmenu(LauncherSubmenu submenu) {
-  uiLauncherSubmenu = submenu;
-
-  const bool showMain = submenu == LauncherSubmenu::None;
-  if (uiLauncherMainGrid) {
-    if (showMain) {
-      lv_obj_clear_flag(uiLauncherMainGrid, LV_OBJ_FLAG_HIDDEN);
-    } else {
-      lv_obj_add_flag(uiLauncherMainGrid, LV_OBJ_FLAG_HIDDEN);
-    }
-  }
-
-  if (uiLauncherSubmenuPanel) {
-    if (showMain) {
-      lv_obj_add_flag(uiLauncherSubmenuPanel, LV_OBJ_FLAG_HIDDEN);
-    } else {
-      lv_obj_clear_flag(uiLauncherSubmenuPanel, LV_OBJ_FLAG_HIDDEN);
-    }
-  }
-
-  if (uiLauncherSubmenuTitle) {
-    const char* title = "Menu";
-    if (submenu == LauncherSubmenu::Notes) {
-      title = "Notes";
-    } else if (submenu == LauncherSubmenu::Transcribe) {
-      title = "Transcribe";
-    } else if (submenu == LauncherSubmenu::System) {
-      title = "System";
-    }
-    lv_label_set_text(uiLauncherSubmenuTitle, title);
-  }
-
-  if (uiLauncherSubmenuDailyGrid) {
-    if (submenu == LauncherSubmenu::Notes) {
-      lv_obj_clear_flag(uiLauncherSubmenuDailyGrid, LV_OBJ_FLAG_HIDDEN);
-    } else {
-      lv_obj_add_flag(uiLauncherSubmenuDailyGrid, LV_OBJ_FLAG_HIDDEN);
-    }
-  }
-
-  if (uiLauncherSubmenuVoiceGrid) {
-    if (submenu == LauncherSubmenu::Transcribe) {
-      lv_obj_clear_flag(uiLauncherSubmenuVoiceGrid, LV_OBJ_FLAG_HIDDEN);
-    } else {
-      lv_obj_add_flag(uiLauncherSubmenuVoiceGrid, LV_OBJ_FLAG_HIDDEN);
-    }
-  }
-
-  if (uiLauncherSubmenuSystemGrid) {
-    if (submenu == LauncherSubmenu::System) {
-      lv_obj_clear_flag(uiLauncherSubmenuSystemGrid, LV_OBJ_FLAG_HIDDEN);
-    } else {
-      lv_obj_add_flag(uiLauncherSubmenuSystemGrid, LV_OBJ_FLAG_HIDDEN);
-    }
-  }
-
-  uiDirty = true;
-}
-
 void uiNavigateToTab(uint16_t tabIndex, bool pushHistory, lv_anim_enable_t anim) {
   if (!uiTabview || tabIndex >= UI_TAB_COUNT) {
     return;
   }
+#if ASSISTANT_NOTES_SECTION_ENABLED == 0
+  if (tabIndex == UI_TAB_INDEX_NOTES) {
+    tabIndex = UI_TAB_INDEX_RECORDER;
+  }
+#endif
+  if (uiCurrentTabIndex == UI_TAB_INDEX_NOTES &&
+      tabIndex != UI_TAB_INDEX_NOTES &&
+      notesKeyboardVisible) {
+    uiShowNotesKeyboard(false);
+  }
   if (tabIndex == uiCurrentTabIndex) {
-    if (tabIndex == UI_TAB_INDEX_LAUNCHER) {
-      uiSetLauncherSubmenu(LauncherSubmenu::None);
-    }
     return;
   }
   if (pushHistory) {
@@ -1029,26 +1350,24 @@ void uiNavigateToTab(uint16_t tabIndex, bool pushHistory, lv_anim_enable_t anim)
     }
   }
 
-  uiSetLauncherSubmenu(LauncherSubmenu::None);
   uiCurrentTabIndex = tabIndex;
   lv_tabview_set_act(uiTabview, tabIndex, effectiveAnim);
   uiDirty = true;
 }
 
 void uiNavHomeButtonEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
+  if (lv_event_get_code(e) != LV_EVENT_PRESSED) {
     return;
   }
   uiNavigateToTab(UI_TAB_INDEX_LAUNCHER, true, LV_ANIM_ON);
 }
 
 void uiNavBackButtonEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
+  if (lv_event_get_code(e) != LV_EVENT_PRESSED) {
     return;
   }
-  if (uiCurrentTabIndex == UI_TAB_INDEX_LAUNCHER &&
-      uiLauncherSubmenu != LauncherSubmenu::None) {
-    uiSetLauncherSubmenu(LauncherSubmenu::None);
+  if (uiConfigWifiVisible) {
+    uiShowConfigWifiSubmenu(false);
     return;
   }
   const uint16_t previousTab = uiPopNavHistory(UI_TAB_INDEX_LAUNCHER);
@@ -1079,21 +1398,13 @@ void uiOpenCalendarTabEventCb(lv_event_t* e) {
 
 void uiOpenNotesTabEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
+#if ASSISTANT_NOTES_SECTION_ENABLED
     uiNavigateToTab(UI_TAB_INDEX_NOTES, true, LV_ANIM_ON);
-  }
-}
-
-void uiOpenNewNoteFromLauncherEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_NOTES, true, LV_ANIM_ON);
-    uiActionNotesNew = true;
-  }
-}
-
-void uiOpenNotesTypingEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_NOTES, true, LV_ANIM_ON);
-    uiActionNotesToggleKeyboard = true;
+#else
+    uiNavigateToTab(UI_TAB_INDEX_RECORDER, true, LV_ANIM_ON);
+    uiActionRecorderRefresh = true;
+    uiSetRecorderStatus("Notes removed; use Transcribe");
+#endif
   }
 }
 
@@ -1127,27 +1438,65 @@ void uiOpenLogsTabEventCb(lv_event_t* e) {
   }
 }
 
-void uiOpenLauncherDailyMenuEventCb(lv_event_t* e) {
+void uiOpenConfigWifiSubmenuEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
-    uiSetLauncherSubmenu(LauncherSubmenu::Notes);
+    uiActionConfigWifiOpen = true;
   }
 }
 
-void uiOpenLauncherVoiceMenuEventCb(lv_event_t* e) {
+void uiCloseConfigWifiSubmenuEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
-    uiSetLauncherSubmenu(LauncherSubmenu::Transcribe);
+    uiActionConfigWifiClose = true;
   }
 }
 
-void uiOpenLauncherSystemMenuEventCb(lv_event_t* e) {
+void uiSaveConfigWifiButtonEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
-    uiSetLauncherSubmenu(LauncherSubmenu::System);
+    uiActionConfigWifiSave = true;
   }
 }
 
-void uiCloseLauncherMenuEventCb(lv_event_t* e) {
+void uiConnectConfigWifiButtonEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
-    uiSetLauncherSubmenu(LauncherSubmenu::None);
+    uiActionConfigWifiConnect = true;
+  }
+}
+
+void uiForgetConfigWifiButtonEventCb(lv_event_t* e) {
+  if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
+    uiActionConfigWifiForget = true;
+  }
+}
+
+void uiScanConfigWifiButtonEventCb(lv_event_t* e) {
+  if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
+    uiActionConfigWifiScan = true;
+  }
+}
+
+void uiSelectConfigWifiApEventCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
+    return;
+  }
+  const uintptr_t indexRaw = reinterpret_cast<uintptr_t>(lv_event_get_user_data(e));
+  if (indexRaw < UI_WIFI_SCAN_RESULT_MAX) {
+    uiActionConfigWifiSelectAp = static_cast<int8_t>(indexRaw);
+  }
+}
+
+void uiConfigWifiFieldEventCb(lv_event_t* e) {
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code != LV_EVENT_FOCUSED && code != LV_EVENT_CLICKED) {
+    return;
+  }
+  lv_obj_t* target = lv_event_get_target(e);
+  uiSetConfigWifiKeyboardVisible(true, target);
+}
+
+void uiConfigWifiKeyboardEventCb(lv_event_t* e) {
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
+    uiSetConfigWifiKeyboardVisible(false, nullptr);
   }
 }
 
@@ -1217,7 +1566,11 @@ void uiNotesSaveButtonEventCb(lv_event_t* e) {
 
 void uiNotesKeyboardButtonEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
+#if ASSISTANT_MANUAL_TEXT_INPUT_ENABLED
     uiActionNotesToggleKeyboard = true;
+#else
+    uiActionNotesVoiceCapture = true;
+#endif
   }
 }
 
@@ -1232,12 +1585,6 @@ void uiNotesEditorChangedEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_VALUE_CHANGED && uiTaNotesEditor) {
     notesText = String(lv_textarea_get_text(uiTaNotesEditor));
     uiDirty = true;
-  }
-}
-
-void uiOpenRecorderTabEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_RECORDER, true, LV_ANIM_ON);
   }
 }
 
@@ -1305,7 +1652,14 @@ void uiNotesClearButtonEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
     return;
   }
-  uiActionNotesClear = true;
+  uiActionNotesAddReply = true;
+}
+
+void uiTouchCycleMapButtonEventCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
+    return;
+  }
+  uiActionTouchCycleMap = true;
 }
 
 void uiStylePanel(lv_obj_t* panel, uint32_t bgColor, uint32_t borderColor) {
@@ -1436,39 +1790,232 @@ void uiRefreshNotesPathLabel() {
   }
 }
 
+void uiSetNotesManualLandscapeMode(bool enable) {
+  if (notesManualLandscapeMode == enable) {
+    return;
+  }
+
+  lv_disp_t* disp = lv_disp_get_default();
+  if (enable) {
+    tft.setRotation(1);
+    if (disp) {
+      lv_disp_set_rotation(disp, LV_DISP_ROT_90);
+    }
+    if (uiStatusBar) {
+      lv_obj_add_flag(uiStatusBar, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (uiBottomNavBar) {
+      lv_obj_add_flag(uiBottomNavBar, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (uiTabview) {
+      lv_coord_t dispW = SCREEN_HEIGHT;
+      lv_coord_t dispH = SCREEN_WIDTH;
+      if (disp) {
+        dispW = lv_disp_get_hor_res(disp);
+        dispH = lv_disp_get_ver_res(disp);
+      }
+      lv_obj_set_size(uiTabview, dispW, dispH);
+      lv_obj_align(uiTabview, LV_ALIGN_TOP_LEFT, 0, 0);
+    }
+  } else {
+    tft.setRotation(0);
+    if (disp) {
+      lv_disp_set_rotation(disp, LV_DISP_ROT_NONE);
+    }
+    if (uiStatusBar) {
+      lv_obj_clear_flag(uiStatusBar, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (uiBottomNavBar) {
+      lv_obj_clear_flag(uiBottomNavBar, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (uiTabview) {
+      lv_obj_set_size(uiTabview, SCREEN_WIDTH, UI_CONTENT_HEIGHT);
+      lv_obj_align(uiTabview, LV_ALIGN_TOP_MID, 0, UI_STATUS_BAR_HEIGHT);
+    }
+  }
+  notesManualLandscapeMode = enable;
+}
+
+void uiLayoutNotesEditorForMode() {
+  if (!uiNotesPanel || !uiTaNotesEditor) {
+    return;
+  }
+
+  if (notesManualLandscapeMode) {
+    lv_coord_t panelW = lv_disp_get_hor_res(nullptr) - 8;
+    lv_coord_t panelH = lv_disp_get_ver_res(nullptr) - 8;
+    if (panelW < 180) {
+      panelW = 180;
+    }
+    if (panelH < 120) {
+      panelH = 120;
+    }
+    lv_obj_set_size(uiNotesPanel, panelW, panelH);
+    lv_obj_align(uiNotesPanel, LV_ALIGN_TOP_MID, 0, 4);
+
+    const lv_coord_t btnH = 36;
+    const lv_coord_t btnGap = 6;
+    const lv_coord_t contentW = lv_obj_get_content_width(uiNotesPanel);
+    lv_coord_t btnW = (contentW - (btnGap * 3)) / 4;
+    if (btnW < 52) {
+      btnW = 52;
+    }
+    const lv_coord_t btnX2 = (btnW + btnGap) * 2;
+    const lv_coord_t btnX3 = (btnW + btnGap) * 3;
+
+    if (uiBtnNotesNew) {
+      lv_obj_set_size(uiBtnNotesNew, btnW, btnH);
+      lv_obj_align(uiBtnNotesNew, LV_ALIGN_TOP_LEFT, 0, 0);
+    }
+    if (uiBtnNotesSave) {
+      lv_obj_set_size(uiBtnNotesSave, btnW, btnH);
+      lv_obj_align(uiBtnNotesSave, LV_ALIGN_TOP_LEFT, btnW + btnGap, 0);
+    }
+    if (uiBtnNotesKeyboard) {
+      lv_obj_set_size(uiBtnNotesKeyboard, btnW, btnH);
+      lv_obj_align(uiBtnNotesKeyboard, LV_ALIGN_TOP_LEFT, btnX2, 0);
+    }
+    if (uiBtnNotesClear) {
+      lv_obj_set_size(uiBtnNotesClear, btnW, btnH);
+      lv_obj_align(uiBtnNotesClear, LV_ALIGN_TOP_LEFT, btnX3, 0);
+    }
+
+    if (uiLabelNotesStatus) {
+      lv_obj_set_width(uiLabelNotesStatus, contentW);
+      lv_obj_align(uiLabelNotesStatus, LV_ALIGN_TOP_LEFT, 0, 44);
+    }
+    if (uiLabelNotesItems) {
+      lv_obj_set_width(uiLabelNotesItems, contentW);
+      lv_obj_align(uiLabelNotesItems, LV_ALIGN_TOP_LEFT, 0, 66);
+    }
+
+    const lv_coord_t taTop = 92;
+    const bool keyboardVisible =
+        uiKbNotesEditor &&
+        notesKeyboardVisible &&
+        !lv_obj_has_flag(uiKbNotesEditor, LV_OBJ_FLAG_HIDDEN);
+    lv_coord_t keyboardHeight = 0;
+    if (uiKbNotesEditor) {
+      if (keyboardVisible) {
+        keyboardHeight = 132;
+        lv_obj_set_size(uiKbNotesEditor, panelW - 12, keyboardHeight);
+        lv_obj_align(uiKbNotesEditor, LV_ALIGN_BOTTOM_MID, 0, 0);
+      } else {
+        lv_obj_set_size(uiKbNotesEditor, panelW - 12, 96);
+        lv_obj_align(uiKbNotesEditor, LV_ALIGN_BOTTOM_MID, 0, 0);
+      }
+    }
+
+    lv_coord_t taHeight = panelH - taTop - 8;
+    if (keyboardHeight > 0) {
+      taHeight -= (keyboardHeight + 6);
+    }
+    if (taHeight < 40) {
+      taHeight = 40;
+    }
+    lv_obj_set_size(uiTaNotesEditor, contentW, taHeight);
+    lv_obj_align(uiTaNotesEditor, LV_ALIGN_TOP_LEFT, 0, taTop);
+    return;
+  }
+
+  const lv_coord_t notesBtnH = 34;
+  const lv_coord_t notesBtnGap = 4;
+  lv_obj_set_size(uiNotesPanel, SCREEN_WIDTH - 12, UI_CONTENT_HEIGHT - 46);
+  lv_obj_align(uiNotesPanel, LV_ALIGN_TOP_MID, 0, 40);
+  const lv_coord_t contentW = lv_obj_get_content_width(uiNotesPanel);
+  const lv_coord_t notesBtnW = (contentW - (notesBtnGap * 3)) / 4;
+  const lv_coord_t btnX2 = (notesBtnW + notesBtnGap) * 2;
+  const lv_coord_t btnX3 = (notesBtnW + notesBtnGap) * 3;
+
+  if (uiBtnNotesNew) {
+    lv_obj_set_size(uiBtnNotesNew, notesBtnW, notesBtnH);
+    lv_obj_align(uiBtnNotesNew, LV_ALIGN_TOP_LEFT, 0, 0);
+  }
+  if (uiBtnNotesSave) {
+    lv_obj_set_size(uiBtnNotesSave, notesBtnW, notesBtnH);
+    lv_obj_align(uiBtnNotesSave, LV_ALIGN_TOP_LEFT, notesBtnW + notesBtnGap, 0);
+  }
+  if (uiBtnNotesKeyboard) {
+    lv_obj_set_size(uiBtnNotesKeyboard, notesBtnW, notesBtnH);
+    lv_obj_align(uiBtnNotesKeyboard, LV_ALIGN_TOP_LEFT, btnX2, 0);
+  }
+  if (uiBtnNotesClear) {
+    lv_obj_set_size(uiBtnNotesClear, notesBtnW, notesBtnH);
+    lv_obj_align(uiBtnNotesClear, LV_ALIGN_TOP_LEFT, btnX3, 0);
+  }
+  if (uiLabelNotesStatus) {
+    lv_obj_set_width(uiLabelNotesStatus, contentW);
+    lv_obj_align(uiLabelNotesStatus, LV_ALIGN_TOP_LEFT, 0, 40);
+  }
+  if (uiLabelNotesItems) {
+    lv_obj_set_width(uiLabelNotesItems, contentW);
+    lv_obj_align(uiLabelNotesItems, LV_ALIGN_TOP_LEFT, 0, 60);
+  }
+  lv_obj_set_size(uiTaNotesEditor, contentW, notesKeyboardVisible ? 50 : 96);
+  lv_obj_align(uiTaNotesEditor, LV_ALIGN_TOP_LEFT, 0, 82);
+
+  if (uiKbNotesEditor) {
+    lv_obj_set_size(uiKbNotesEditor, contentW, 82);
+    lv_obj_align(uiKbNotesEditor, LV_ALIGN_BOTTOM_MID, 0, 0);
+  }
+}
+
 void uiShowNotesKeyboard(bool show) {
   if (!uiNotesPanel || !uiTaNotesEditor) {
     return;
   }
 
-  if (show && !uiKbNotesEditor) {
-    uiKbNotesEditor = lv_keyboard_create(uiNotesPanel);
-    lv_obj_set_size(uiKbNotesEditor, SCREEN_WIDTH - 30, 82);
-    lv_obj_align(uiKbNotesEditor, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_color(uiKbNotesEditor, lv_color_hex(0x000000), LV_PART_MAIN);
-    lv_obj_set_style_text_color(uiKbNotesEditor, lv_color_hex(0xEAF2FF), LV_PART_MAIN);
-    lv_keyboard_set_mode(uiKbNotesEditor, LV_KEYBOARD_MODE_TEXT_LOWER);
-    lv_obj_add_event_cb(uiKbNotesEditor, uiNotesKeyboardEventCb, LV_EVENT_ALL, nullptr);
-    uiStyleLauncherButton(uiKbNotesEditor, 0x2A6683, 0x0D1828);
+#if ASSISTANT_MANUAL_TEXT_INPUT_ENABLED == 0
+  if (uiKbNotesEditor) {
+    lv_keyboard_set_textarea(uiKbNotesEditor, nullptr);
+    lv_obj_add_flag(uiKbNotesEditor, LV_OBJ_FLAG_HIDDEN);
   }
-
-  if (!uiKbNotesEditor) {
-    return;
+  notesKeyboardVisible = false;
+  uiSetNotesManualLandscapeMode(false);
+  if (show) {
+    uiSetNotesStatus("Manual typing disabled; use voice");
   }
+  uiLayoutNotesEditorForMode();
+  uiDirty = true;
+  return;
+#endif
 
   if (show) {
+    uiSetNotesManualLandscapeMode(true);
+
+    if (!uiKbNotesEditor) {
+      uiKbNotesEditor = lv_keyboard_create(uiNotesPanel);
+      lv_obj_set_style_bg_color(uiKbNotesEditor, lv_color_hex(0x000000), LV_PART_MAIN);
+      lv_obj_set_style_text_color(uiKbNotesEditor, lv_color_hex(0xEAF2FF), LV_PART_MAIN);
+      lv_keyboard_set_mode(uiKbNotesEditor, LV_KEYBOARD_MODE_TEXT_LOWER);
+      lv_obj_add_event_cb(uiKbNotesEditor, uiNotesKeyboardEventCb, LV_EVENT_ALL, nullptr);
+      uiStyleLauncherButton(uiKbNotesEditor, 0x2A6683, 0x0D1828);
+    }
+
+    if (!uiKbNotesEditor) {
+      notesKeyboardVisible = false;
+      uiSetNotesManualLandscapeMode(false);
+      uiSetNotesStatus("Keyboard unavailable");
+      uiLayoutNotesEditorForMode();
+      uiDirty = true;
+      return;
+    }
+
     lv_keyboard_set_textarea(uiKbNotesEditor, uiTaNotesEditor);
     lv_obj_clear_flag(uiKbNotesEditor, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_height(uiTaNotesEditor, 42);
     notesKeyboardVisible = true;
     uiSetNotesStatus("Typing mode");
   } else {
-    lv_keyboard_set_textarea(uiKbNotesEditor, nullptr);
-    lv_obj_add_flag(uiKbNotesEditor, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_height(uiTaNotesEditor, 114);
+    if (uiKbNotesEditor) {
+      lv_keyboard_set_textarea(uiKbNotesEditor, nullptr);
+      lv_obj_add_flag(uiKbNotesEditor, LV_OBJ_FLAG_HIDDEN);
+    }
     notesKeyboardVisible = false;
+    uiSetNotesManualLandscapeMode(false);
     uiSetNotesStatus("Notes ready");
   }
+
+  uiLayoutNotesEditorForMode();
   uiDirty = true;
 }
 
@@ -1647,19 +2194,19 @@ void buildUi() {
 
   const lv_coord_t navBtnWidth = (SCREEN_WIDTH - 22) / 2;
   uiBtnNavHome = lv_btn_create(uiBottomNavBar);
-  lv_obj_set_size(uiBtnNavHome, navBtnWidth, 30);
+  lv_obj_set_size(uiBtnNavHome, navBtnWidth, 34);
   lv_obj_align(uiBtnNavHome, LV_ALIGN_LEFT_MID, 6, 0);
   uiStyleLauncherButton(uiBtnNavHome, 0x333333, 0x1E1E1E);
-  lv_obj_add_event_cb(uiBtnNavHome, uiNavHomeButtonEventCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(uiBtnNavHome, uiNavHomeButtonEventCb, LV_EVENT_PRESSED, nullptr);
   lv_obj_t* homeLabel = lv_label_create(uiBtnNavHome);
   lv_label_set_text(homeLabel, "Home");
   lv_obj_center(homeLabel);
 
   uiBtnNavBack = lv_btn_create(uiBottomNavBar);
-  lv_obj_set_size(uiBtnNavBack, navBtnWidth, 30);
+  lv_obj_set_size(uiBtnNavBack, navBtnWidth, 34);
   lv_obj_align(uiBtnNavBack, LV_ALIGN_RIGHT_MID, -6, 0);
   uiStyleLauncherButton(uiBtnNavBack, 0x333333, 0x1E1E1E);
-  lv_obj_add_event_cb(uiBtnNavBack, uiNavBackButtonEventCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(uiBtnNavBack, uiNavBackButtonEventCb, LV_EVENT_PRESSED, nullptr);
   lv_obj_t* backLabel = lv_label_create(uiBtnNavBack);
   lv_label_set_text(backLabel, "Back");
   lv_obj_center(backLabel);
@@ -1696,183 +2243,71 @@ void buildUi() {
   static lv_coord_t launcherMainRows[] = {
       LV_GRID_FR(1),
       LV_GRID_FR(1),
+      LV_GRID_FR(1),
       LV_GRID_TEMPLATE_LAST};
   lv_obj_set_grid_dsc_array(uiLauncherMainGrid, launcherMainCols, launcherMainRows);
 
-  uiBtnLauncherTalk = lv_btn_create(uiLauncherMainGrid);
-  lv_obj_set_grid_cell(
-      uiBtnLauncherTalk,
-      LV_GRID_ALIGN_STRETCH,
-      0,
-      1,
-      LV_GRID_ALIGN_STRETCH,
-      0,
-      1);
-  uiApplyTalkButtonVisual(uiBtnLauncherTalk, nullptr, false);
-  lv_obj_set_layout(uiBtnLauncherTalk, LV_LAYOUT_FLEX);
-  lv_obj_set_flex_flow(uiBtnLauncherTalk, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(
-      uiBtnLauncherTalk,
-      LV_FLEX_ALIGN_CENTER,
-      LV_FLEX_ALIGN_CENTER,
-      LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(uiBtnLauncherTalk, 2, LV_PART_MAIN);
-  lv_obj_add_event_cb(uiBtnLauncherTalk, uiCaptureButtonEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* talkIcon = lv_label_create(uiBtnLauncherTalk);
-  lv_label_set_text(talkIcon, LV_SYMBOL_AUDIO);
-  lv_obj_set_style_text_color(talkIcon, lv_color_hex(0x00AAFF), LV_PART_MAIN);
-  uiLabelLauncherTalk = lv_label_create(uiBtnLauncherTalk);
-  lv_label_set_text(uiLabelLauncherTalk, "Talk");
-  lv_obj_set_style_text_color(uiLabelLauncherTalk, lv_color_hex(0xCCCCCC), LV_PART_MAIN);
+  // Launcher first screen: core daily destinations plus quick system access.
+  uiBtnLauncherTalk = nullptr;
+  uiLabelLauncherTalk = nullptr;
 
   uiCreateLauncherTile(
       uiLauncherMainGrid,
+#if ASSISTANT_NOTES_SECTION_ENABLED
       LV_SYMBOL_EDIT,
       "Notes",
-      1,
       0,
-      uiOpenLauncherDailyMenuEventCb,
+      0,
+      uiOpenNotesTabEventCb,
       0x00B5FF);
-  uiCreateLauncherTile(
-      uiLauncherMainGrid,
+#else
       LV_SYMBOL_FILE,
       "Transcribe",
       0,
+      0,
+      uiOpenTranscribeManagerEventCb,
+      0x00B5FF);
+#endif
+  uiCreateLauncherTile(
+      uiLauncherMainGrid,
+      LV_SYMBOL_BELL,
+      "Calendar",
       1,
-      uiOpenLauncherVoiceMenuEventCb,
-      0x57C8FF);
+      0,
+      uiOpenCalendarTabEventCb,
+      0x2D6A50);
+  uiCreateLauncherTile(
+      uiLauncherMainGrid,
+      LV_SYMBOL_FILE,
+      "To-Do\nList",
+      0,
+      1,
+      uiOpenTodoTabEventCb,
+      0x3D8DBC);
+  uiCreateLauncherTile(
+      uiLauncherMainGrid,
+      LV_SYMBOL_AUDIO,
+      "Voice\nAssistant",
+      1,
+      1,
+      uiOpenAssistantTabEventCb,
+      0x4EA7DB);
   uiCreateLauncherTile(
       uiLauncherMainGrid,
       LV_SYMBOL_SETTINGS,
-      "System",
-      1,
-      1,
-      uiOpenLauncherSystemMenuEventCb,
-      0xAFAFAF);
-
-  uiLauncherSubmenuPanel = lv_obj_create(launcherRoot);
-  lv_obj_set_size(uiLauncherSubmenuPanel, SCREEN_WIDTH - 12, UI_CONTENT_HEIGHT - 12);
-  lv_obj_align(uiLauncherSubmenuPanel, LV_ALIGN_TOP_MID, 0, 0);
-  uiStylePanel(uiLauncherSubmenuPanel, 0x000000, 0x222222);
-  lv_obj_set_style_pad_all(uiLauncherSubmenuPanel, 8, LV_PART_MAIN);
-  lv_obj_set_scrollbar_mode(uiLauncherSubmenuPanel, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_clear_flag(uiLauncherSubmenuPanel, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(uiLauncherSubmenuPanel, LV_OBJ_FLAG_HIDDEN);
-
-  uiLauncherSubmenuTitle = lv_label_create(uiLauncherSubmenuPanel);
-  lv_label_set_text(uiLauncherSubmenuTitle, "Menu");
-  lv_obj_set_style_text_color(uiLauncherSubmenuTitle, lv_color_hex(0x9EDBFF), LV_PART_MAIN);
-  lv_obj_align(uiLauncherSubmenuTitle, LV_ALIGN_TOP_LEFT, 0, 0);
-
-  lv_obj_t* submenuHint = lv_label_create(uiLauncherSubmenuPanel);
-  lv_label_set_text(submenuHint, "Use bottom Back to return");
-  lv_obj_set_style_text_color(submenuHint, lv_color_hex(0x8A9BAA), LV_PART_MAIN);
-  lv_obj_align(submenuHint, LV_ALIGN_TOP_LEFT, 0, 20);
-
-  auto buildLauncherSubmenuGrid = [&](lv_obj_t** outGrid) {
-    *outGrid = lv_obj_create(uiLauncherSubmenuPanel);
-    lv_obj_set_size(*outGrid, SCREEN_WIDTH - 30, UI_CONTENT_HEIGHT - 92);
-    lv_obj_align(*outGrid, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_opa(*outGrid, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(*outGrid, 0, LV_PART_MAIN);
-    lv_obj_set_style_radius(*outGrid, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(*outGrid, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_row(*outGrid, 6, LV_PART_MAIN);
-    lv_obj_set_style_pad_column(*outGrid, 6, LV_PART_MAIN);
-    lv_obj_set_scrollbar_mode(*outGrid, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_clear_flag(*outGrid, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_layout(*outGrid, LV_LAYOUT_GRID);
-    static lv_coord_t submenuCols[] = {
-        LV_GRID_FR(1),
-        LV_GRID_FR(1),
-        LV_GRID_TEMPLATE_LAST};
-    static lv_coord_t submenuRows[] = {
-        LV_GRID_FR(1),
-        LV_GRID_FR(1),
-        LV_GRID_TEMPLATE_LAST};
-    lv_obj_set_grid_dsc_array(*outGrid, submenuCols, submenuRows);
-    lv_obj_add_flag(*outGrid, LV_OBJ_FLAG_HIDDEN);
-  };
-
-  buildLauncherSubmenuGrid(&uiLauncherSubmenuDailyGrid);
-  uiCreateLauncherTile(
-      uiLauncherSubmenuDailyGrid,
-      LV_SYMBOL_EDIT,
-      "New Note",
+      "Settings",
       0,
-      0,
-      uiOpenNewNoteFromLauncherEventCb,
-      0x00B5FF);
-  uiCreateLauncherTile(
-      uiLauncherSubmenuDailyGrid,
-      LV_SYMBOL_FILE,
-      "Open Notes",
-      1,
-      0,
-      uiOpenNotesTabEventCb,
-      0x57C8FF);
-  uiCreateLauncherTile(
-      uiLauncherSubmenuDailyGrid,
-      LV_SYMBOL_EDIT,
-      "Type",
-      0,
-      1,
-      uiOpenNotesTypingEventCb,
-      0xC58CFF);
-
-  buildLauncherSubmenuGrid(&uiLauncherSubmenuVoiceGrid);
-  uiCreateLauncherTile(
-      uiLauncherSubmenuVoiceGrid,
-      LV_SYMBOL_AUDIO,
-      "Record",
-      0,
-      0,
-      uiOpenRecorderTabEventCb,
-      0x57C8FF);
-  uiCreateLauncherTile(
-      uiLauncherSubmenuVoiceGrid,
-      LV_SYMBOL_FILE,
-      "Files + STT",
-      1,
-      0,
-      uiOpenTranscribeManagerEventCb,
-      0xFFAA00);
-
-  buildLauncherSubmenuGrid(&uiLauncherSubmenuSystemGrid);
-  uiCreateLauncherTile(
-      uiLauncherSubmenuSystemGrid,
-      LV_SYMBOL_SETTINGS,
-      "Tools",
-      0,
-      0,
+      2,
       uiOpenConfigTabEventCb,
       0xAFAFAF);
   uiCreateLauncherTile(
-      uiLauncherSubmenuSystemGrid,
+      uiLauncherMainGrid,
       LV_SYMBOL_WARNING,
-      "System",
+      "System\nInfo",
       1,
-      0,
+      2,
       uiOpenDiagnosticsTabEventCb,
       0xFFAA00);
-  uiCreateLauncherTile(
-      uiLauncherSubmenuSystemGrid,
-      LV_SYMBOL_FILE,
-      "History",
-      0,
-      1,
-      uiOpenLogsTabEventCb,
-      0xFF7070);
-  uiCreateLauncherTile(
-      uiLauncherSubmenuSystemGrid,
-      LV_SYMBOL_AUDIO,
-      "Transcribe",
-      1,
-      1,
-      uiOpenTranscribeManagerEventCb,
-      0x4EA7DB);
-
-  uiSetLauncherSubmenu(LauncherSubmenu::None);
 
   uiLabelLauncherState = nullptr;
   uiLabelLauncherWifi = nullptr;
@@ -1942,6 +2377,7 @@ void buildUi() {
   lv_obj_align(uiLabelCalendarItems, LV_ALIGN_TOP_LEFT, 0, 40);
   lv_obj_set_style_text_color(uiLabelCalendarItems, lv_color_hex(0xE2E8F0), LV_PART_MAIN);
 
+#if ASSISTANT_NOTES_SECTION_ENABLED
   uiBuildSubmenuHeader(tabNotes, "Notes");
   uiNotesPanel = lv_obj_create(tabNotes);
   lv_obj_set_size(uiNotesPanel, SCREEN_WIDTH - 12, UI_CONTENT_HEIGHT - 46);
@@ -1951,9 +2387,12 @@ void buildUi() {
   lv_obj_set_scrollbar_mode(uiNotesPanel, LV_SCROLLBAR_MODE_OFF);
   lv_obj_clear_flag(uiNotesPanel, LV_OBJ_FLAG_SCROLLABLE);
 
-  const lv_coord_t notesBtnW = 50;
-  const lv_coord_t notesBtnH = 28;
-  const lv_coord_t notesBtnGap = 6;
+  const lv_coord_t notesBtnH = 34;
+  const lv_coord_t notesBtnGap = 4;
+  const lv_coord_t notesContentW = lv_obj_get_content_width(uiNotesPanel);
+  const lv_coord_t notesBtnW = (notesContentW - (notesBtnGap * 3)) / 4;
+  const lv_coord_t notesBtnX2 = (notesBtnW + notesBtnGap) * 2;
+  const lv_coord_t notesBtnX3 = (notesBtnW + notesBtnGap) * 3;
 
   uiBtnNotesNew = lv_btn_create(uiNotesPanel);
   lv_obj_set_size(uiBtnNotesNew, notesBtnW, notesBtnH);
@@ -1974,27 +2413,31 @@ void buildUi() {
   lv_obj_center(notesSaveLabel);
 
   uiBtnNotesKeyboard = lv_btn_create(uiNotesPanel);
-  lv_obj_set_size(uiBtnNotesKeyboard, notesBtnW + 22, notesBtnH);
-  lv_obj_align(uiBtnNotesKeyboard, LV_ALIGN_TOP_LEFT, (notesBtnW + notesBtnGap) * 2, 0);
+  lv_obj_set_size(uiBtnNotesKeyboard, notesBtnW, notesBtnH);
+  lv_obj_align(uiBtnNotesKeyboard, LV_ALIGN_TOP_LEFT, notesBtnX2, 0);
   uiStyleLauncherButton(uiBtnNotesKeyboard, 0x4EA7DB, 0x09131E);
   lv_obj_add_event_cb(uiBtnNotesKeyboard, uiNotesKeyboardButtonEventCb, LV_EVENT_CLICKED, nullptr);
   lv_obj_t* notesTypeLabel = lv_label_create(uiBtnNotesKeyboard);
-  lv_label_set_text(notesTypeLabel, "Keyboard");
+#if ASSISTANT_MANUAL_TEXT_INPUT_ENABLED
+  lv_label_set_text(notesTypeLabel, "Keys");
+#else
+  lv_label_set_text(notesTypeLabel, "Talk");
+#endif
   lv_obj_center(notesTypeLabel);
 
-  lv_obj_t* notesClearBtn = lv_btn_create(uiNotesPanel);
-  lv_obj_set_size(notesClearBtn, 52, notesBtnH);
-  lv_obj_align(notesClearBtn, LV_ALIGN_TOP_RIGHT, 0, 0);
-  uiStyleLauncherButton(notesClearBtn, 0xA24D5A, 0x250F16);
-  lv_obj_add_event_cb(notesClearBtn, uiNotesClearButtonEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* notesClearLabel = lv_label_create(notesClearBtn);
-  lv_label_set_text(notesClearLabel, "Clear");
+  uiBtnNotesClear = lv_btn_create(uiNotesPanel);
+  lv_obj_set_size(uiBtnNotesClear, notesBtnW, notesBtnH);
+  lv_obj_align(uiBtnNotesClear, LV_ALIGN_TOP_LEFT, notesBtnX3, 0);
+  uiStyleLauncherButton(uiBtnNotesClear, 0xA24D5A, 0x250F16);
+  lv_obj_add_event_cb(uiBtnNotesClear, uiNotesClearButtonEventCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* notesClearLabel = lv_label_create(uiBtnNotesClear);
+  lv_label_set_text(notesClearLabel, "Reply");
   lv_obj_center(notesClearLabel);
 
   uiLabelNotesStatus = lv_label_create(uiNotesPanel);
   lv_label_set_text(uiLabelNotesStatus, "Notes ready");
   lv_obj_set_width(uiLabelNotesStatus, SCREEN_WIDTH - 30);
-  lv_obj_align(uiLabelNotesStatus, LV_ALIGN_TOP_LEFT, 0, 34);
+  lv_obj_align(uiLabelNotesStatus, LV_ALIGN_TOP_LEFT, 0, 40);
   lv_label_set_long_mode(uiLabelNotesStatus, LV_LABEL_LONG_DOT);
   lv_obj_set_style_text_color(uiLabelNotesStatus, lv_color_hex(0xFBCFE8), LV_PART_MAIN);
 
@@ -2002,18 +2445,23 @@ void buildUi() {
   lv_label_set_text(uiLabelNotesItems, "File: (new note, unsaved)");
   lv_label_set_long_mode(uiLabelNotesItems, LV_LABEL_LONG_DOT);
   lv_obj_set_width(uiLabelNotesItems, SCREEN_WIDTH - 30);
-  lv_obj_align(uiLabelNotesItems, LV_ALIGN_TOP_LEFT, 0, 54);
+  lv_obj_align(uiLabelNotesItems, LV_ALIGN_TOP_LEFT, 0, 58);
   lv_obj_set_style_text_color(uiLabelNotesItems, lv_color_hex(0xF5E7EB), LV_PART_MAIN);
 
   uiTaNotesEditor = lv_textarea_create(uiNotesPanel);
-  lv_obj_set_size(uiTaNotesEditor, SCREEN_WIDTH - 30, 114);
-  lv_obj_align(uiTaNotesEditor, LV_ALIGN_TOP_LEFT, 0, 74);
+  lv_obj_set_size(uiTaNotesEditor, SCREEN_WIDTH - 30, 102);
+  lv_obj_align(uiTaNotesEditor, LV_ALIGN_TOP_LEFT, 0, 78);
   lv_textarea_set_text(uiTaNotesEditor, notesText.c_str());
+#if ASSISTANT_MANUAL_TEXT_INPUT_ENABLED
   lv_textarea_set_placeholder_text(uiTaNotesEditor, "Type your note...");
+#else
+  lv_textarea_set_placeholder_text(uiTaNotesEditor, "Voice adds text here...");
+#endif
   lv_obj_set_style_radius(uiTaNotesEditor, 8, LV_PART_MAIN);
   lv_obj_set_style_bg_color(uiTaNotesEditor, lv_color_hex(0x000000), LV_PART_MAIN);
   lv_obj_set_style_text_color(uiTaNotesEditor, lv_color_hex(0xEAF2FF), LV_PART_MAIN);
   lv_obj_add_event_cb(uiTaNotesEditor, uiNotesEditorChangedEventCb, LV_EVENT_VALUE_CHANGED, nullptr);
+#endif
 
   uiBuildSubmenuHeader(tabConfig, "Tools");
   lv_obj_t* configPanel = lv_obj_create(tabConfig);
@@ -2078,17 +2526,175 @@ void buildUi() {
   lv_obj_set_style_text_align(configLogsLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
   lv_obj_center(configLogsLabel);
 
+  lv_obj_t* configWifiBtn = lv_btn_create(configPanel);
+  lv_obj_set_size(configWifiBtn, cfgBtnW, cfgBtnH);
+  lv_obj_align(configWifiBtn, LV_ALIGN_TOP_LEFT, 0, (cfgBtnH * 2) + (cfgRowGap * 2));
+  uiStyleLauncherButton(configWifiBtn, 0x2A6683, 0x09131E);
+  lv_obj_add_event_cb(configWifiBtn, uiOpenConfigWifiSubmenuEventCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* configWifiLabel = lv_label_create(configWifiBtn);
+  lv_label_set_text(configWifiLabel, "Wi-Fi");
+  lv_label_set_long_mode(configWifiLabel, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(configWifiLabel, cfgBtnW - 10);
+  lv_obj_set_style_text_align(configWifiLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_center(configWifiLabel);
+
   uiBtnConfigRecordSd = lv_btn_create(configPanel);
-  lv_obj_set_size(uiBtnConfigRecordSd, SCREEN_WIDTH - 30, 56);
-  lv_obj_align(uiBtnConfigRecordSd, LV_ALIGN_TOP_LEFT, 0, (cfgBtnH * 2) + cfgRowGap + 16);
+  lv_obj_set_size(uiBtnConfigRecordSd, cfgBtnW, cfgBtnH);
+  lv_obj_align(
+      uiBtnConfigRecordSd,
+      LV_ALIGN_TOP_LEFT,
+      cfgBtnW + cfgColGap,
+      (cfgBtnH * 2) + (cfgRowGap * 2));
   uiStyleLauncherButton(uiBtnConfigRecordSd, 0x4EA7DB, 0x09131E);
   lv_obj_add_event_cb(uiBtnConfigRecordSd, uiRecordSdButtonEventCb, LV_EVENT_CLICKED, nullptr);
   uiLabelConfigRecordSd = lv_label_create(uiBtnConfigRecordSd);
   lv_label_set_text(uiLabelConfigRecordSd, "Open Transcribe");
   lv_label_set_long_mode(uiLabelConfigRecordSd, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(uiLabelConfigRecordSd, SCREEN_WIDTH - 44);
+  lv_obj_set_width(uiLabelConfigRecordSd, cfgBtnW - 10);
   lv_obj_set_style_text_align(uiLabelConfigRecordSd, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
   lv_obj_center(uiLabelConfigRecordSd);
+
+  uiConfigWifiOverlay = lv_obj_create(scr);
+  lv_obj_set_size(uiConfigWifiOverlay, SCREEN_WIDTH, SCREEN_HEIGHT);
+  lv_obj_align(uiConfigWifiOverlay, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_set_style_bg_color(uiConfigWifiOverlay, lv_color_hex(0x000000), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(uiConfigWifiOverlay, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_width(uiConfigWifiOverlay, 1, LV_PART_MAIN);
+  lv_obj_set_style_border_color(uiConfigWifiOverlay, lv_color_hex(0x222222), LV_PART_MAIN);
+  lv_obj_set_style_radius(uiConfigWifiOverlay, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(uiConfigWifiOverlay, 6, LV_PART_MAIN);
+  lv_obj_set_scrollbar_mode(uiConfigWifiOverlay, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_clear_flag(uiConfigWifiOverlay, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(uiConfigWifiOverlay, LV_OBJ_FLAG_HIDDEN);
+
+  lv_obj_t* wifiTitle = lv_label_create(uiConfigWifiOverlay);
+  lv_label_set_text(wifiTitle, "Wi-Fi Setup");
+  lv_obj_set_style_text_color(wifiTitle, lv_color_hex(0x9EDBFF), LV_PART_MAIN);
+  lv_obj_align(wifiTitle, LV_ALIGN_TOP_MID, 0, 4);
+
+  lv_obj_t* wifiBackBtn = lv_btn_create(uiConfigWifiOverlay);
+  lv_obj_set_size(wifiBackBtn, 62, 30);
+  lv_obj_align(wifiBackBtn, LV_ALIGN_TOP_LEFT, 0, 0);
+  uiStyleLauncherButton(wifiBackBtn, 0x333333, 0x1E1E1E);
+  lv_obj_add_event_cb(wifiBackBtn, uiCloseConfigWifiSubmenuEventCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* wifiBackLabel = lv_label_create(wifiBackBtn);
+  lv_label_set_text(wifiBackLabel, "Back");
+  lv_obj_center(wifiBackLabel);
+
+  lv_obj_t* wifiSaveBtn = lv_btn_create(uiConfigWifiOverlay);
+  lv_obj_set_size(wifiSaveBtn, 62, 30);
+  lv_obj_align(wifiSaveBtn, LV_ALIGN_TOP_RIGHT, 0, 0);
+  uiStyleLauncherButton(wifiSaveBtn, 0x2D6A50, 0x0A1612);
+  lv_obj_add_event_cb(wifiSaveBtn, uiSaveConfigWifiButtonEventCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* wifiSaveLabel = lv_label_create(wifiSaveBtn);
+  lv_label_set_text(wifiSaveLabel, "Save");
+  lv_obj_center(wifiSaveLabel);
+
+  lv_obj_t* wifiForgetBtn = lv_btn_create(uiConfigWifiOverlay);
+  lv_obj_set_size(wifiForgetBtn, 88, 30);
+  lv_obj_align(wifiForgetBtn, LV_ALIGN_TOP_MID, 0, 0);
+  uiStyleLauncherButton(wifiForgetBtn, 0x7A2E2E, 0x280C0C);
+  lv_obj_add_event_cb(wifiForgetBtn, uiForgetConfigWifiButtonEventCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* wifiForgetLabel = lv_label_create(wifiForgetBtn);
+  lv_label_set_text(wifiForgetLabel, "Forget Wi-Fi");
+  lv_obj_center(wifiForgetLabel);
+
+  lv_obj_t* wifiConnectBtn = lv_btn_create(uiConfigWifiOverlay);
+  lv_obj_set_size(wifiConnectBtn, SCREEN_WIDTH - 12, 34);
+  lv_obj_align(wifiConnectBtn, LV_ALIGN_TOP_MID, 0, 36);
+  uiStyleLauncherButton(wifiConnectBtn, 0x2A6683, 0x09131E);
+  lv_obj_add_event_cb(wifiConnectBtn, uiConnectConfigWifiButtonEventCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* wifiConnectLabel = lv_label_create(wifiConnectBtn);
+  lv_label_set_text(wifiConnectLabel, "Save + Connect");
+  lv_obj_center(wifiConnectLabel);
+
+  uiLabelConfigWifiStatus = lv_label_create(uiConfigWifiOverlay);
+  lv_label_set_text(uiLabelConfigWifiStatus, "Enter Wi-Fi SSID and password");
+  lv_label_set_long_mode(uiLabelConfigWifiStatus, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(uiLabelConfigWifiStatus, SCREEN_WIDTH - 12);
+  lv_obj_align(uiLabelConfigWifiStatus, LV_ALIGN_TOP_LEFT, 0, 72);
+  lv_obj_set_style_text_color(uiLabelConfigWifiStatus, lv_color_hex(0x9FB3CF), LV_PART_MAIN);
+
+  lv_obj_t* wifiSsidLabel = lv_label_create(uiConfigWifiOverlay);
+  lv_label_set_text(wifiSsidLabel, "SSID");
+  lv_obj_set_style_text_color(wifiSsidLabel, lv_color_hex(0xBFD7EA), LV_PART_MAIN);
+  lv_obj_align(wifiSsidLabel, LV_ALIGN_TOP_LEFT, 0, 90);
+
+  uiTaConfigWifiSsid = lv_textarea_create(uiConfigWifiOverlay);
+  lv_obj_set_size(uiTaConfigWifiSsid, SCREEN_WIDTH - 12, 34);
+  lv_obj_align(uiTaConfigWifiSsid, LV_ALIGN_TOP_LEFT, 0, 104);
+  lv_textarea_set_one_line(uiTaConfigWifiSsid, true);
+  lv_textarea_set_max_length(uiTaConfigWifiSsid, 64);
+  lv_textarea_set_placeholder_text(uiTaConfigWifiSsid, "Network name");
+  lv_obj_set_style_radius(uiTaConfigWifiSsid, 8, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(uiTaConfigWifiSsid, lv_color_hex(0x000000), LV_PART_MAIN);
+  lv_obj_set_style_text_color(uiTaConfigWifiSsid, lv_color_hex(0xEAF2FF), LV_PART_MAIN);
+  lv_obj_add_event_cb(uiTaConfigWifiSsid, uiConfigWifiFieldEventCb, LV_EVENT_ALL, nullptr);
+
+  lv_obj_t* wifiPasswordLabel = lv_label_create(uiConfigWifiOverlay);
+  lv_label_set_text(wifiPasswordLabel, "Password");
+  lv_obj_set_style_text_color(wifiPasswordLabel, lv_color_hex(0xBFD7EA), LV_PART_MAIN);
+  lv_obj_align(wifiPasswordLabel, LV_ALIGN_TOP_LEFT, 0, 140);
+
+  uiTaConfigWifiPassword = lv_textarea_create(uiConfigWifiOverlay);
+  lv_obj_set_size(uiTaConfigWifiPassword, SCREEN_WIDTH - 12, 34);
+  lv_obj_align(uiTaConfigWifiPassword, LV_ALIGN_TOP_LEFT, 0, 154);
+  lv_textarea_set_one_line(uiTaConfigWifiPassword, true);
+  lv_textarea_set_max_length(uiTaConfigWifiPassword, 64);
+  lv_textarea_set_password_mode(uiTaConfigWifiPassword, true);
+  lv_textarea_set_placeholder_text(uiTaConfigWifiPassword, "Network password");
+  lv_obj_set_style_radius(uiTaConfigWifiPassword, 8, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(uiTaConfigWifiPassword, lv_color_hex(0x000000), LV_PART_MAIN);
+  lv_obj_set_style_text_color(uiTaConfigWifiPassword, lv_color_hex(0xEAF2FF), LV_PART_MAIN);
+  lv_obj_add_event_cb(uiTaConfigWifiPassword, uiConfigWifiFieldEventCb, LV_EVENT_ALL, nullptr);
+
+  uiBtnConfigWifiScan = lv_btn_create(uiConfigWifiOverlay);
+  lv_obj_set_size(uiBtnConfigWifiScan, SCREEN_WIDTH - 12, 26);
+  lv_obj_align(uiBtnConfigWifiScan, LV_ALIGN_TOP_MID, 0, 190);
+  uiStyleLauncherButton(uiBtnConfigWifiScan, 0x4EA7DB, 0x09131E);
+  lv_obj_add_event_cb(uiBtnConfigWifiScan, uiScanConfigWifiButtonEventCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* wifiScanLabel = lv_label_create(uiBtnConfigWifiScan);
+  lv_label_set_text(wifiScanLabel, "Scan APs");
+  lv_obj_center(wifiScanLabel);
+
+  uiPanelConfigWifiApList = lv_obj_create(uiConfigWifiOverlay);
+  lv_obj_set_size(uiPanelConfigWifiApList, SCREEN_WIDTH - 12, 92);
+  lv_obj_align(uiPanelConfigWifiApList, LV_ALIGN_TOP_MID, 0, 220);
+  uiStylePanel(uiPanelConfigWifiApList, 0x000000, 0x222222);
+  lv_obj_set_style_radius(uiPanelConfigWifiApList, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(uiPanelConfigWifiApList, 2, LV_PART_MAIN);
+  lv_obj_set_scrollbar_mode(uiPanelConfigWifiApList, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_clear_flag(uiPanelConfigWifiApList, LV_OBJ_FLAG_SCROLLABLE);
+
+  for (uint8_t i = 0; i < UI_WIFI_SCAN_RESULT_MAX; ++i) {
+    uiBtnConfigWifiApList[i] = lv_btn_create(uiPanelConfigWifiApList);
+    lv_obj_set_size(uiBtnConfigWifiApList[i], SCREEN_WIDTH - 20, 28);
+    lv_obj_align(uiBtnConfigWifiApList[i], LV_ALIGN_TOP_MID, 0, 2 + (i * 30));
+    uiStyleLauncherButton(uiBtnConfigWifiApList[i], 0x2A6683, 0x0A1620);
+    lv_obj_add_event_cb(
+        uiBtnConfigWifiApList[i],
+        uiSelectConfigWifiApEventCb,
+        LV_EVENT_CLICKED,
+        reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+
+    uiLabelConfigWifiApList[i] = lv_label_create(uiBtnConfigWifiApList[i]);
+    lv_label_set_long_mode(uiLabelConfigWifiApList[i], LV_LABEL_LONG_DOT);
+    lv_obj_set_width(uiLabelConfigWifiApList[i], SCREEN_WIDTH - 34);
+    lv_obj_set_style_text_align(uiLabelConfigWifiApList[i], LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
+    lv_obj_align(uiLabelConfigWifiApList[i], LV_ALIGN_LEFT_MID, 2, 0);
+  }
+
+  uiKbConfigWifi = lv_keyboard_create(uiConfigWifiOverlay);
+  lv_obj_set_size(uiKbConfigWifi, SCREEN_WIDTH, UI_WIFI_KEYBOARD_HEIGHT);
+  lv_obj_align(uiKbConfigWifi, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_style_bg_color(uiKbConfigWifi, lv_color_hex(0x000000), LV_PART_MAIN);
+  lv_obj_set_style_text_color(uiKbConfigWifi, lv_color_hex(0xEAF2FF), LV_PART_MAIN);
+  lv_keyboard_set_popovers(uiKbConfigWifi, true);
+  lv_keyboard_set_mode(uiKbConfigWifi, LV_KEYBOARD_MODE_TEXT_LOWER);
+  lv_keyboard_set_textarea(uiKbConfigWifi, nullptr);
+  lv_obj_add_flag(uiKbConfigWifi, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_event_cb(uiKbConfigWifi, uiConfigWifiKeyboardEventCb, LV_EVENT_ALL, nullptr);
+  uiRenderConfigWifiApList();
 
   uiBuildSubmenuHeader(tabAssistant, "Assistant");
   lv_obj_t* assistantPanel = lv_obj_create(tabAssistant);
@@ -2324,6 +2930,22 @@ void buildUi() {
   lv_obj_align(uiLabelDiagnosticsRuntime, LV_ALIGN_TOP_LEFT, 0, 106);
   lv_label_set_long_mode(uiLabelDiagnosticsRuntime, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_text_color(uiLabelDiagnosticsRuntime, lv_color_hex(0x9FB3CF), LV_PART_MAIN);
+
+  uiBtnDiagnosticsTouchMap = lv_btn_create(diagPanel);
+  lv_obj_set_size(uiBtnDiagnosticsTouchMap, SCREEN_WIDTH - 30, 36);
+  lv_obj_align(uiBtnDiagnosticsTouchMap, LV_ALIGN_TOP_LEFT, 0, 144);
+  uiStyleLauncherButton(uiBtnDiagnosticsTouchMap, 0x2A6683, 0x09131E);
+  lv_obj_add_event_cb(
+      uiBtnDiagnosticsTouchMap,
+      uiTouchCycleMapButtonEventCb,
+      LV_EVENT_CLICKED,
+      nullptr);
+  uiLabelDiagnosticsTouchMap = lv_label_create(uiBtnDiagnosticsTouchMap);
+  lv_label_set_text(uiLabelDiagnosticsTouchMap, "Touch Map 1/2");
+  lv_label_set_long_mode(uiLabelDiagnosticsTouchMap, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(uiLabelDiagnosticsTouchMap, SCREEN_WIDTH - 44);
+  lv_obj_set_style_text_align(uiLabelDiagnosticsTouchMap, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_center(uiLabelDiagnosticsTouchMap);
 
   uiBuildSubmenuHeader(tabLogs, "History");
   lv_obj_t* logsPanel = lv_obj_create(tabLogs);
@@ -2691,8 +3313,27 @@ void uiUpdateStatus(uint32_t nowMs) {
   }
   if (tabNotesActive && uiBtnNotesKeyboard) {
     lv_obj_t* typeLabel = lv_obj_get_child(uiBtnNotesKeyboard, 0);
+#if ASSISTANT_MANUAL_TEXT_INPUT_ENABLED
+    lv_obj_clear_state(uiBtnNotesKeyboard, LV_STATE_DISABLED);
     if (typeLabel) {
-      lv_label_set_text(typeLabel, notesKeyboardVisible ? "Hide KB" : "Keyboard");
+      lv_label_set_text(typeLabel, notesKeyboardVisible ? "Hide" : "Keys");
+    }
+#else
+    lv_obj_clear_state(uiBtnNotesKeyboard, LV_STATE_DISABLED);
+    if (typeLabel) {
+      lv_label_set_text(typeLabel, stateBusy() ? "Stop" : "Talk");
+    }
+#endif
+  }
+  if (tabNotesActive && uiBtnNotesClear) {
+    lv_obj_t* replyLabel = lv_obj_get_child(uiBtnNotesClear, 0);
+    if (lastReply.length() == 0) {
+      lv_obj_add_state(uiBtnNotesClear, LV_STATE_DISABLED);
+    } else {
+      lv_obj_clear_state(uiBtnNotesClear, LV_STATE_DISABLED);
+    }
+    if (replyLabel) {
+      lv_label_set_text(replyLabel, "Reply");
     }
   }
 
@@ -2818,6 +3459,10 @@ void uiUpdateStatus(uint32_t nowMs) {
     }
     runtimeLine += String(" | Wake ") + ((localWakeEnabled && localWakeReady) ? "on" : "off");
     lv_label_set_text(uiLabelDiagnosticsRuntime, clipText(runtimeLine, 78).c_str());
+  }
+  if (tabDiagnosticsActive && uiLabelDiagnosticsTouchMap) {
+    const String touchLine = touchMapProfileText() + "  Tap to cycle";
+    lv_label_set_text(uiLabelDiagnosticsTouchMap, clipText(touchLine, 64).c_str());
   }
 
   static String shownTranscript;
@@ -3753,30 +4398,106 @@ bool loadCaptureFromSdWav(
     return false;
   }
 
-  uint8_t header[44] = {0};
-  const size_t headerRead = file.read(header, sizeof(header));
-  if (headerRead != sizeof(header)) {
+  const auto discardFileBytes = [&](size_t bytesToDiscard) -> bool {
+    if (bytesToDiscard == 0) {
+      return true;
+    }
+    uint8_t scratch[128] = {0};
+    while (bytesToDiscard > 0) {
+      const size_t chunk = bytesToDiscard < sizeof(scratch) ? bytesToDiscard : sizeof(scratch);
+      const size_t dropped = file.read(scratch, chunk);
+      if (dropped != chunk) {
+        return false;
+      }
+      bytesToDiscard -= dropped;
+    }
+    return true;
+  };
+
+  uint8_t riff[12] = {0};
+  if (file.read(riff, sizeof(riff)) != sizeof(riff)) {
     file.close();
     outError = "WAV header read failed";
     return false;
   }
-
-  if (memcmp(header + 0, "RIFF", 4) != 0 ||
-      memcmp(header + 8, "WAVE", 4) != 0 ||
-      memcmp(header + 12, "fmt ", 4) != 0 ||
-      memcmp(header + 36, "data", 4) != 0) {
+  if (memcmp(riff + 0, "RIFF", 4) != 0 || memcmp(riff + 8, "WAVE", 4) != 0) {
     file.close();
     outError = "WAV header invalid";
     return false;
   }
 
-  const uint16_t format = readLe16(header + 20);
-  const uint16_t channels = readLe16(header + 22);
-  const uint32_t sampleRate = readLe32(header + 24);
-  const uint16_t bitsPerSample = readLe16(header + 34);
-  uint32_t dataBytes = readLe32(header + 40);
+  bool fmtSeen = false;
+  bool dataSeen = false;
+  uint16_t format = 0;
+  uint16_t channels = 0;
+  uint16_t bitsPerSample = 0;
+  uint32_t sampleRate = 0;
+  uint32_t dataBytes = 0;
 
-  if (format != 1 || channels != 1 || bitsPerSample != 16 || sampleRate != CAPTURE_SAMPLE_RATE) {
+  while ((file.position() + 8) <= file.size()) {
+    uint8_t chunkHeader[8] = {0};
+    if (file.read(chunkHeader, sizeof(chunkHeader)) != sizeof(chunkHeader)) {
+      break;
+    }
+
+    const uint32_t chunkSize = readLe32(chunkHeader + 4);
+    const bool hasPadByte = (chunkSize & 1U) != 0;
+
+    if (memcmp(chunkHeader, "fmt ", 4) == 0) {
+      if (chunkSize < 16) {
+        file.close();
+        outError = "WAV fmt too short";
+        return false;
+      }
+
+      uint8_t fmt[16] = {0};
+      if (file.read(fmt, sizeof(fmt)) != sizeof(fmt)) {
+        file.close();
+        outError = "WAV fmt read failed";
+        return false;
+      }
+
+      format = readLe16(fmt + 0);
+      channels = readLe16(fmt + 2);
+      sampleRate = readLe32(fmt + 4);
+      bitsPerSample = readLe16(fmt + 14);
+      fmtSeen = true;
+
+      const uint32_t extraFmtBytes = chunkSize - 16;
+      if (extraFmtBytes > 0 && !discardFileBytes(extraFmtBytes)) {
+        file.close();
+        outError = "WAV fmt extra read failed";
+        return false;
+      }
+      if (hasPadByte && !discardFileBytes(1)) {
+        file.close();
+        outError = "WAV fmt pad read failed";
+        return false;
+      }
+      continue;
+    }
+
+    if (memcmp(chunkHeader, "data", 4) == 0) {
+      dataSeen = true;
+      dataBytes = chunkSize;
+      break;
+    }
+
+    const uint32_t bytesToSkip = chunkSize + (hasPadByte ? 1U : 0U);
+    if (!discardFileBytes(bytesToSkip)) {
+      file.close();
+      outError = "WAV chunk skip failed";
+      return false;
+    }
+  }
+
+  if (!fmtSeen || !dataSeen) {
+    file.close();
+    outError = "WAV chunks missing";
+    return false;
+  }
+
+  if (format != 1 || bitsPerSample != 16 || (channels != 1 && channels != 2) || sampleRate == 0) {
     file.close();
     outError =
         String("WAV format unsupported f=") + format +
@@ -3786,22 +4507,86 @@ bool loadCaptureFromSdWav(
     return false;
   }
 
-  const size_t availableBytes = static_cast<size_t>(file.size()) - sizeof(header);
-  if (dataBytes > availableBytes) {
-    dataBytes = static_cast<uint32_t>(availableBytes);
-  }
-  size_t bytesToRead = dataBytes;
-  const size_t maxBytes = maxSamples * sizeof(int16_t);
-  if (bytesToRead > maxBytes) {
-    bytesToRead = maxBytes;
+  const size_t availableBytes = static_cast<size_t>(file.size() - file.position());
+  size_t bytesRemaining = dataBytes == 0 ? availableBytes : static_cast<size_t>(dataBytes);
+  if (bytesRemaining > availableBytes) {
+    bytesRemaining = availableBytes;
   }
 
-  const size_t bytesRead = file.read(reinterpret_cast<uint8_t*>(outSamples), bytesToRead);
+  const size_t frameBytes = static_cast<size_t>(channels) * sizeof(int16_t);
+  bytesRemaining -= (bytesRemaining % frameBytes);
+  if (bytesRemaining == 0) {
+    file.close();
+    outError = "WAV has no samples";
+    return false;
+  }
+
+  static const size_t kReadBytes = 2048;
+  int16_t inSamples[kReadBytes / sizeof(int16_t)] = {0};
+  size_t outCount = 0;
+  uint32_t resamplePhase = 0;
+
+  while (bytesRemaining > 0 && outCount < maxSamples) {
+    size_t toRead = bytesRemaining < kReadBytes ? bytesRemaining : kReadBytes;
+    toRead -= (toRead % frameBytes);
+    if (toRead == 0) {
+      break;
+    }
+
+    size_t bytesRead = file.read(reinterpret_cast<uint8_t*>(inSamples), toRead);
+    if (bytesRead == 0) {
+      break;
+    }
+    bytesRead -= (bytesRead % frameBytes);
+    if (bytesRead == 0) {
+      break;
+    }
+
+    const size_t frames = bytesRead / frameBytes;
+    bool outputFull = false;
+    for (size_t i = 0; i < frames; ++i) {
+      int16_t mono = inSamples[i];
+      if (channels == 2) {
+        const int32_t mix =
+            static_cast<int32_t>(inSamples[i * 2]) +
+            static_cast<int32_t>(inSamples[i * 2 + 1]);
+        mono = static_cast<int16_t>(mix / 2);
+      }
+
+      if (sampleRate == CAPTURE_SAMPLE_RATE) {
+        if (outCount >= maxSamples) {
+          outputFull = true;
+          break;
+        }
+        outSamples[outCount++] = mono;
+      } else {
+        resamplePhase += CAPTURE_SAMPLE_RATE;
+        while (resamplePhase >= sampleRate) {
+          if (outCount >= maxSamples) {
+            outputFull = true;
+            break;
+          }
+          outSamples[outCount++] = mono;
+          resamplePhase -= sampleRate;
+        }
+        if (outputFull) {
+          break;
+        }
+      }
+    }
+
+    bytesRemaining -= bytesRead;
+    if (bytesRead < toRead || outputFull) {
+      break;
+    }
+    yield();
+  }
+
   file.close();
 
-  outSampleCount = bytesRead / sizeof(int16_t);
+  outSampleCount = outCount;
   if (outSampleCount == 0) {
-    outError = "WAV has no samples";
+    outError = "WAV decode produced no audio";
     return false;
   }
 
@@ -3830,6 +4615,10 @@ bool transcribeSdCapturePath(
   }
 
   size_t sttSampleCount = sampleCount;
+  const size_t sttTrimmedCountFull = trimTrailingSilenceForStt(captureBuffer, sttSampleCount);
+  if (sttTrimmedCountFull < sttSampleCount) {
+    sttSampleCount = sttTrimmedCountFull;
+  }
   size_t sttMaxSeconds = ASSISTANT_STT_UPLOAD_MAX_SECONDS;
   if (sttMaxSeconds == 0) {
     sttMaxSeconds = 1;
@@ -3837,12 +4626,18 @@ bool transcribeSdCapturePath(
   const size_t sttMaxSamples =
       static_cast<size_t>(CAPTURE_SAMPLE_RATE) * sttMaxSeconds;
   if (sttMaxSamples > 0 && sttSampleCount > sttMaxSamples) {
+    const size_t keepStart = sttSampleCount - sttMaxSamples;
+    memmove(captureBuffer, captureBuffer + keepStart, sttMaxSamples * sizeof(int16_t));
     sttSampleCount = sttMaxSamples;
   }
 
-  const size_t sttTrimmedCount = trimTrailingSilenceForStt(captureBuffer, sttSampleCount);
-  if (sttTrimmedCount < sttSampleCount) {
-    sttSampleCount = sttTrimmedCount;
+  const size_t sttTrimmedCountTail = trimTrailingSilenceForStt(captureBuffer, sttSampleCount);
+  if (sttTrimmedCountTail < sttSampleCount) {
+    sttSampleCount = sttTrimmedCountTail;
+  }
+  if (sttSampleCount == 0) {
+    outError = "WAV has no speech";
+    return false;
   }
 
   return homeAssistantStt(captureBuffer, sttSampleCount, outText, outError);
@@ -4501,6 +5296,37 @@ void loadNotesData() {
   notesFileIndex = prefs.getUInt("notes_idx", 0);
   prefs.end();
   notesActivePath.trim();
+}
+
+void saveTouchConfig() {
+  Preferences prefs;
+  prefs.begin("voice_cfg", false);
+  prefs.putBool("touch_swapxy", touchSwapXY);
+  prefs.putBool("touch_flipx", false);
+  prefs.putBool("touch_fyp", false);
+  prefs.putBool("touch_fyl", false);
+  prefs.end();
+}
+
+void loadTouchConfig() {
+  Preferences prefs;
+  prefs.begin("voice_cfg", true);
+  touchSwapXY = prefs.getBool("touch_swapxy", touchSwapXY);
+  touchFlipX = false;
+  touchFlipYPortrait = false;
+  touchFlipYLandscape = false;
+  prefs.end();
+  touchRawMinX = 0xFFFF;
+  touchRawMinY = 0xFFFF;
+  touchRawMaxX = 0;
+  touchRawMaxY = 0;
+  touchRawSamples = 0;
+  touchAutoAxisChecked = false;
+  Serial.println(
+      String("[TOUCH] cfg swap=") + (touchSwapXY ? "1" : "0") +
+      " flipx=" + (touchFlipX ? "1" : "0") +
+      " fyp=" + (touchFlipYPortrait ? "1" : "0") +
+      " fyl=" + (touchFlipYLandscape ? "1" : "0"));
 }
 
 void appendNoteEntry(const char* source, const String& text) {
@@ -5601,11 +6427,247 @@ bool homeAssistantPlayTtsWav(const String& ttsUrl, String& outError) {
   http.end();
   return ok;
 }
+
+void registerWifiEventDebugHandlers() {
+  WiFi.onEvent(
+      [](WiFiEvent_t event, WiFiEventInfo_t info) {
+        if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+          wifiLastDisconnectReason = info.wifi_sta_disconnected.reason;
+          wifiLastDisconnectAtMs = millis();
+          const char* reasonName =
+              WiFi.disconnectReasonName(static_cast<wifi_err_reason_t>(wifiLastDisconnectReason));
+          Serial.println(
+              String("[WIFI_EVT] disconnect reason=") + wifiLastDisconnectReason +
+              " (" + (reasonName ? reasonName : "unknown") + ")");
+        } else if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+          Serial.println(
+              String("[WIFI_EVT] connected chan=") +
+              info.wifi_sta_connected.channel +
+              " auth=" + info.wifi_sta_connected.authmode);
+        } else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+          Serial.println(String("[WIFI_EVT] got_ip ") + WiFi.localIP().toString());
+        } else if (event == ARDUINO_EVENT_WIFI_STA_LOST_IP) {
+          Serial.println("[WIFI_EVT] lost_ip");
+        }
+      },
+      ARDUINO_EVENT_MAX);
+}
+
+bool isWifiAuthFailureReason(uint8_t reasonCode) {
+  switch (reasonCode) {
+    case 2:   // AUTH_EXPIRE
+    case 15:  // 4WAY_HANDSHAKE_TIMEOUT
+    case 23:  // 802_1X_AUTH_FAILED
+    case 204: // HANDSHAKE_TIMEOUT / AUTH_FAIL (ESP extension reasons)
+      return true;
+    default:
+      return false;
+  }
+}
+
+String formatMacAddress(const uint8_t* macAddr, size_t macLen) {
+  if (!macAddr || macLen < 6) {
+    return "";
+  }
+  char out[18];
+  snprintf(
+      out,
+      sizeof(out),
+      "%02X:%02X:%02X:%02X:%02X:%02X",
+      macAddr[0],
+      macAddr[1],
+      macAddr[2],
+      macAddr[3],
+      macAddr[4],
+      macAddr[5]);
+  return String(out);
+}
+
+bool selectWifiConnectTarget(const String& targetSsid, uint8_t* outBssid, int32_t& outChannel, int32_t& outRssi) {
+  outChannel = 0;
+  outRssi = -127;
+  if (!outBssid || targetSsid.length() == 0) {
+    return false;
+  }
+
+  const int count = WiFi.scanNetworks(false, true);
+  if (count <= 0) {
+    if (count < 0) {
+      Serial.println(String("[WIFI] target scan failed code=") + count);
+    }
+    return false;
+  }
+
+  struct WifiTargetCandidate {
+    uint8_t bssid[6];
+    int32_t channel;
+    int32_t rssi;
+  };
+  WifiTargetCandidate candidates[6] = {};
+  uint8_t candidateCount = 0;
+
+  for (int i = 0; i < count; ++i) {
+    if (WiFi.SSID(i) != targetSsid) {
+      continue;
+    }
+    const uint8_t* candidateBssid = WiFi.BSSID(i);
+    if (!candidateBssid) {
+      continue;
+    }
+    const int32_t candidateRssi = WiFi.RSSI(i);
+
+    uint8_t insertAt = candidateCount;
+    for (uint8_t slot = 0; slot < candidateCount; ++slot) {
+      if (candidateRssi > candidates[slot].rssi) {
+        insertAt = slot;
+        break;
+      }
+    }
+
+    if (insertAt < 6) {
+      const uint8_t end = candidateCount < 6 ? candidateCount : 5;
+      for (int shift = end; shift > static_cast<int>(insertAt); --shift) {
+        candidates[shift] = candidates[shift - 1];
+      }
+      memcpy(candidates[insertAt].bssid, candidateBssid, 6);
+      candidates[insertAt].channel = WiFi.channel(i);
+      candidates[insertAt].rssi = candidateRssi;
+      if (candidateCount < 6) {
+        candidateCount++;
+      }
+    }
+  }
+
+  if (candidateCount == 0) {
+    WiFi.scanDelete();
+    return false;
+  }
+
+  const uint8_t chosenIndex = wifiConnectTargetRotate % candidateCount;
+  wifiConnectTargetRotate = (chosenIndex + 1) % candidateCount;
+
+  for (uint8_t i = 0; i < candidateCount; ++i) {
+    Serial.println(
+        String("[WIFI] candidate[") + i +
+        "] " + formatMacAddress(candidates[i].bssid, 6) +
+        " ch=" + candidates[i].channel +
+        " rssi=" + candidates[i].rssi +
+        (i == chosenIndex ? " <- selected" : ""));
+  }
+
+  memcpy(outBssid, candidates[chosenIndex].bssid, 6);
+  outChannel = candidates[chosenIndex].channel;
+  outRssi = candidates[chosenIndex].rssi;
+
+  WiFi.scanDelete();
+  return true;
+}
+
+bool isSsidVisibleNow(const String& targetSsid) {
+  if (targetSsid.length() == 0) {
+    return false;
+  }
+  const int count = WiFi.scanNetworks(false, true);
+  if (count <= 0) {
+    if (count < 0) {
+      Serial.println(String("[WIFI] visibility scan failed code=") + count);
+    }
+    return false;
+  }
+
+  bool found = false;
+  for (int i = 0; i < count; ++i) {
+    if (WiFi.SSID(i) == targetSsid) {
+      found = true;
+      break;
+    }
+  }
+  WiFi.scanDelete();
+  return found;
+}
+
+void maybeLogWifiScan(const String& targetSsid, bool force) {
+  if (targetSsid.length() == 0) {
+    return;
+  }
+  const uint32_t nowMs = millis();
+  if (!force && (nowMs - wifiLastScanAtMs) < 12000) {
+    return;
+  }
+  wifiLastScanAtMs = nowMs;
+
+  Serial.println(String("[WIFI] scan start target='") + targetSsid + "'");
+  const int count = WiFi.scanNetworks(false, true);
+  if (count < 0) {
+    Serial.println(String("[WIFI] scan failed code=") + count);
+    return;
+  }
+
+  bool targetFound = false;
+  for (int i = 0; i < count; ++i) {
+    const String ssid = WiFi.SSID(i);
+    if (ssid == targetSsid) {
+      targetFound = true;
+      Serial.println(
+          String("[WIFI] target seen rssi=") + WiFi.RSSI(i) +
+          " ch=" + WiFi.channel(i) +
+          " enc=" + static_cast<int>(WiFi.encryptionType(i)));
+    }
+  }
+
+  if (!targetFound) {
+    Serial.println("[WIFI] target not seen in scan");
+  }
+
+  const int previewCount = count < 5 ? count : 5;
+  for (int i = 0; i < previewCount; ++i) {
+    Serial.println(
+        String("[WIFI] ap[") + i +
+        "] '" + WiFi.SSID(i) +
+        "' rssi=" + WiFi.RSSI(i) +
+        " ch=" + WiFi.channel(i) +
+        " enc=" + static_cast<int>(WiFi.encryptionType(i)));
+  }
+  WiFi.scanDelete();
+}
+
 void loadWifiConfig() {
   Preferences prefs;
   prefs.begin("voice_cfg", true);
+  const bool hasSavedSsid = prefs.isKey("wifi_ssid");
+  const bool hasSavedPassword = prefs.isKey("wifi_pwd");
+  wifiProfileFromPrefs = hasSavedSsid || hasSavedPassword;
+  wifiFallbackToSecretsAttempted = false;
   configuredSsid = prefs.getString("wifi_ssid", WIFI_SSID);
   configuredPassword = prefs.getString("wifi_pwd", WIFI_PASSWORD);
+  prefs.end();
+
+  configuredSsid.replace("\r", "");
+  configuredSsid.replace("\n", "");
+  configuredSsid.trim();
+  configuredPassword.replace("\r", "");
+  configuredPassword.replace("\n", "");
+
+  Serial.println(
+      String("[WIFI] profile source=") +
+      (wifiProfileFromPrefs ? "prefs" : "secrets") +
+      " ssid='" + configuredSsid +
+      "' pwd_len=" + configuredPassword.length());
+}
+
+void saveWifiConfig(const String& ssid, const String& password) {
+  Preferences prefs;
+  prefs.begin("voice_cfg", false);
+  prefs.putString("wifi_ssid", ssid);
+  prefs.putString("wifi_pwd", password);
+  prefs.end();
+}
+
+void clearWifiConfig() {
+  Preferences prefs;
+  prefs.begin("voice_cfg", false);
+  prefs.remove("wifi_ssid");
+  prefs.remove("wifi_pwd");
   prefs.end();
 }
 
@@ -5614,16 +6676,84 @@ bool connectToWifi(const String& ssid, const String& password, uint32_t timeoutM
     return false;
   }
 
+  Serial.println(
+      String("[WIFI] connect begin ssid='") + ssid +
+      "' source=" + (wifiProfileFromPrefs ? "prefs" : "secrets") +
+      " pwd_len=" + password.length() +
+      " timeout_ms=" + timeoutMs);
   WiFi.mode(WIFI_STA);
   WiFi.persistent(false);
-  WiFi.setAutoReconnect(true);
+  // Reconnect is managed by pollWifiConnection(); avoid driver-level auto retries
+  // colliding with explicit WiFi.begin() attempts.
+  WiFi.setAutoReconnect(false);
   WiFi.setSleep(false);
 
   if (WiFi.status() == WL_CONNECTED && WiFi.SSID() == ssid) {
     return true;
   }
 
-  WiFi.begin(ssid.c_str(), password.c_str());
+  struct LocalWakePauseGuard {
+    bool paused = false;
+    LocalWakePauseGuard() { paused = pauseLocalWakeEngine(); }
+    ~LocalWakePauseGuard() {
+      if (paused) {
+        resumeLocalWakeEngine();
+      }
+    }
+  } localWakePauseGuard;
+
+  // Abort any previous in-flight connection attempt before setting a new target.
+  WiFi.disconnect(false, false);
+  delay(120);
+
+  String attemptSsid = ssid;
+  String attemptPassword = password;
+  uint8_t targetBssid[6] = {0};
+  int32_t targetChannel = 0;
+  int32_t targetRssi = -127;
+  bool hasTarget = selectWifiConnectTarget(attemptSsid, targetBssid, targetChannel, targetRssi);
+
+  if (!hasTarget && wifiProfileFromPrefs && !wifiFallbackToSecretsAttempted) {
+    String fallbackSsid = String(WIFI_SSID);
+    String fallbackPassword = String(WIFI_PASSWORD);
+    fallbackSsid.replace("\r", "");
+    fallbackSsid.replace("\n", "");
+    fallbackSsid.trim();
+    fallbackPassword.replace("\r", "");
+    fallbackPassword.replace("\n", "");
+
+    if (fallbackSsid.length() > 0 && fallbackSsid != attemptSsid && isSsidVisibleNow(fallbackSsid)) {
+      wifiFallbackToSecretsAttempted = true;
+      clearWifiConfig();
+      configuredSsid = fallbackSsid;
+      configuredPassword = fallbackPassword;
+      reconnectSsid = configuredSsid;
+      reconnectPassword = configuredPassword;
+      wifiReconnectFailures = 0;
+      wifiConnectTargetRotate = 0;
+      wifiAuthFailureStreak = 0;
+      wifiProfileFromPrefs = false;
+      attemptSsid = configuredSsid;
+      attemptPassword = configuredPassword;
+      uiSetConfigWifiStatus("Saved SSID missing. Switched to secrets.h.");
+      Serial.println(
+          String("[WIFI] saved SSID '") + ssid +
+          "' not visible; switching to secrets.h SSID '" + attemptSsid + "'");
+      hasTarget = selectWifiConnectTarget(attemptSsid, targetBssid, targetChannel, targetRssi);
+    }
+  }
+
+  if (hasTarget && targetChannel > 0) {
+    Serial.println(
+        String("[WIFI] connect via AP ") +
+        formatMacAddress(targetBssid, 6) +
+        " ch=" + targetChannel +
+        " rssi=" + targetRssi);
+    WiFi.begin(attemptSsid.c_str(), attemptPassword.c_str(), targetChannel, targetBssid, true);
+  } else {
+    Serial.println("[WIFI] connect via automatic AP selection");
+    WiFi.begin(attemptSsid.c_str(), attemptPassword.c_str());
+  }
 
   const uint32_t startMs = millis();
   while (WiFi.status() != WL_CONNECTED && (millis() - startMs) < timeoutMs) {
@@ -5631,7 +6761,83 @@ bool connectToWifi(const String& ssid, const String& password, uint32_t timeoutM
     delay(150);
   }
 
-  return WiFi.status() == WL_CONNECTED;
+  const bool connected = WiFi.status() == WL_CONNECTED;
+  Serial.println(
+      String("[WIFI] connect done ok=") + (connected ? "1" : "0") +
+      " status=" + static_cast<int>(WiFi.status()) +
+      " elapsed_ms=" + (millis() - startMs));
+  if (connected) {
+    wifiAuthFailureStreak = 0;
+  } else {
+    if (wifiLastDisconnectReason != 0) {
+      const char* reasonName =
+          WiFi.disconnectReasonName(static_cast<wifi_err_reason_t>(wifiLastDisconnectReason));
+      Serial.println(
+          String("[WIFI] last disconnect reason=") + wifiLastDisconnectReason +
+          " (" + (reasonName ? reasonName : "unknown") + ")" +
+          " age_ms=" + (millis() - wifiLastDisconnectAtMs));
+      if (isWifiAuthFailureReason(wifiLastDisconnectReason)) {
+        if (wifiAuthFailureStreak < 255) {
+          wifiAuthFailureStreak++;
+        }
+        Serial.println(
+            String("[WIFI] auth failure streak=") +
+            wifiAuthFailureStreak +
+            " (verify saved password)");
+        if (wifiAuthFailureStreak >= WIFI_AUTH_WARN_STREAK) {
+          uiSetConfigWifiStatus("Wi-Fi auth failed. Verify password.");
+          if (wifiProfileFromPrefs && !wifiFallbackToSecretsAttempted) {
+            String fallbackSsid = String(WIFI_SSID);
+            String fallbackPassword = String(WIFI_PASSWORD);
+            fallbackSsid.replace("\r", "");
+            fallbackSsid.replace("\n", "");
+            fallbackSsid.trim();
+            fallbackPassword.replace("\r", "");
+            fallbackPassword.replace("\n", "");
+
+            wifiFallbackToSecretsAttempted = true;
+            if (fallbackSsid.length() > 0 &&
+                (fallbackSsid != configuredSsid || fallbackPassword != configuredPassword)) {
+              clearWifiConfig();
+              configuredSsid = fallbackSsid;
+              configuredPassword = fallbackPassword;
+              reconnectSsid = configuredSsid;
+              reconnectPassword = configuredPassword;
+              wifiReconnectFailures = 0;
+              wifiConnectTargetRotate = 0;
+              wifiProfileFromPrefs = false;
+              uiSetConfigWifiStatus("Auth failed. Trying secrets.h credentials.");
+              Serial.println("[WIFI] auth failed repeatedly; switching to secrets.h profile");
+            }
+          }
+        }
+      } else {
+        if (wifiAuthFailureStreak > 0) {
+          wifiAuthFailureStreak--;
+        }
+      }
+    } else {
+      if (wifiAuthFailureStreak > 0) {
+        wifiAuthFailureStreak--;
+      }
+    }
+
+    if (isWifiAuthFailureReason(wifiLastDisconnectReason)) {
+      // Force a short radio reset after auth-style failures to clear stale state.
+      WiFi.disconnect(true, false);
+      delay(80);
+      WiFi.mode(WIFI_OFF);
+      delay(120);
+      WiFi.mode(WIFI_STA);
+      WiFi.persistent(false);
+      WiFi.setAutoReconnect(false);
+      WiFi.setSleep(false);
+    } else {
+      // Ensure the next retry starts from a clean STA state.
+      WiFi.disconnect(false, false);
+    }
+  }
+  return connected;
 }
 
 uint32_t wifiReconnectBackoffMs(uint8_t failures) {
@@ -5708,6 +6914,7 @@ void pollWifiConnection(uint32_t nowMs) {
     if (current == WL_CONNECTED) {
       wifiReconnectPending = false;
       wifiReconnectFailures = 0;
+      wifiAuthFailureStreak = 0;
       wifiNextRetryAtMs = 0;
       invalidateHaAuthProbeCache();
       uiActionRefreshTodo = true;
@@ -5745,7 +6952,14 @@ void pollWifiConnection(uint32_t nowMs) {
   }
 
   wifiReconnectFailures++;
-  setState(AssistantState::Idle, "Wi-Fi offline");
+  if (wifiAuthFailureStreak >= WIFI_AUTH_WARN_STREAK) {
+    setState(AssistantState::Idle, "Wi-Fi auth failed");
+  } else {
+    setState(AssistantState::Idle, "Wi-Fi offline");
+  }
+  if (wifiReconnectFailures <= 3 || (wifiReconnectFailures % 3) == 0) {
+    maybeLogWifiScan(reconnectSsid, false);
+  }
   scheduleWifiReconnect(nowMs, false, "retry failed");
 }
 
@@ -5853,19 +7067,44 @@ void requestCapture(const char* sourceLabel) {
 }
 
 void pollBootButton(uint32_t nowMs) {
+#if ASSISTANT_PHYSICAL_INPUT_ENABLED == 0
+  (void)nowMs;
+  bootPressed = false;
+  bootLongPressHandled = false;
+  return;
+#endif
   const bool pressedNow = digitalRead(PIN_BOOT_BUTTON) == LOW;
 
   if (pressedNow && !bootPressed) {
     bootPressed = true;
-    if (nowMs - bootLastTriggerMs >= 220) {
-      bootLastTriggerMs = nowMs;
-      requestCapture(CaptureRequestSource::Boot, "BOOT");
+    bootPressedAtMs = nowMs;
+    bootLongPressHandled = false;
+    return;
+  }
+
+  if (pressedNow && bootPressed) {
+    if (!bootLongPressHandled && (nowMs - bootPressedAtMs) >= 900) {
+      bootLongPressHandled = true;
+      const uint8_t profile = cycleTouchMapProfile();
+      const String mapText = touchMapProfileText();
+      Serial.println(String("[TOUCH] BOOT hold -> ") + mapText);
+      uiSetControlsStatus(String("Touch map ") + String(profile + 1) + "/2");
+      uiSetNotesStatus(mapText);
+      uiDirty = true;
     }
     return;
   }
 
   if (!pressedNow && bootPressed) {
     bootPressed = false;
+    if (bootLongPressHandled) {
+      bootLongPressHandled = false;
+      return;
+    }
+    if (nowMs - bootLastTriggerMs >= 220) {
+      bootLastTriggerMs = nowMs;
+      requestCapture(CaptureRequestSource::Boot, "BOOT");
+    }
   }
 }
 
@@ -5921,8 +7160,16 @@ void localWakeEventCb(void* arg, sr_event_t event, int commandId, int phraseId) 
     Serial.println(
         String("[WAKE] event wakeword cmd=") + commandId +
         " phrase=" + phraseId);
-    // In command mode we only accept explicit command matches.
-    // Ignore wakeword-only events to reduce false triggers from ambient noise.
+#if ASSISTANT_LOCAL_WAKE_ACCEPT_WAKEWORD_EVENTS
+    // Some panels surface wake detections as wakeword events instead of command
+    // events. Treat them as wake candidates so speech still starts a cycle.
+    localWakeCommandId = SR_CMD_WAKE_BOB;
+    localWakePhraseId = phraseId;
+    localWakeTriggerRms = localWakeLiveRms;
+    localWakeTriggerPeak = localWakeLivePeak;
+    localWakeTriggerAtMs = millis();
+    localWakeTriggerPending = true;
+#endif
     if (localWakeReady && !localWakePaused) {
       sr_set_mode(LOCAL_WAKE_SR_MODE);
     }
@@ -5939,6 +7186,8 @@ void localWakeEventCb(void* arg, sr_event_t event, int commandId, int phraseId) 
   }
   localWakeCommandId = commandId;
   localWakePhraseId = phraseId;
+  localWakeTriggerRms = localWakeLiveRms;
+  localWakeTriggerPeak = localWakeLivePeak;
   localWakeTriggerAtMs = millis();
   localWakeTriggerPending = true;
   if (localWakeReady && !localWakePaused) {
@@ -5953,8 +7202,12 @@ bool startLocalWakeEngine(String& outError) {
   localWakeTriggerPending = false;
   localWakeCommandId = -1;
   localWakePhraseId = -1;
+  localWakeTriggerRms = 0.0f;
+  localWakeTriggerPeak = 0.0f;
   localWakeNoiseFloorRms = 0.0f;
   localWakeNoiseFloorPeak = 0.0f;
+  localWakeSuppressBurstCount = 0;
+  localWakeSuppressLastAtMs = 0;
 
   if (!localWakeEnabled || !handsFreeEnabled) {
     return false;
@@ -6002,6 +7255,8 @@ bool startLocalWakeEngine(String& outError) {
     localWakeTriggerPending = false;
     localWakeCommandId = -1;
     localWakePhraseId = -1;
+    localWakeTriggerRms = 0.0f;
+    localWakeTriggerPeak = 0.0f;
     return true;
   }
 
@@ -6011,6 +7266,8 @@ bool startLocalWakeEngine(String& outError) {
     localWakeTriggerPending = false;
     localWakeCommandId = -1;
     localWakePhraseId = -1;
+    localWakeTriggerRms = 0.0f;
+    localWakeTriggerPeak = 0.0f;
     outError = String("sr_start failed err: ") + err;
     return false;
   }
@@ -6023,6 +7280,8 @@ bool startLocalWakeEngine(String& outError) {
     localWakeTriggerPending = false;
     localWakeCommandId = -1;
     localWakePhraseId = -1;
+    localWakeTriggerRms = 0.0f;
+    localWakeTriggerPeak = 0.0f;
     outError = "sr exited unexpectedly";
     return false;
   }
@@ -6045,6 +7304,10 @@ void stopLocalWakeEngine() {
   localWakeTriggerPending = false;
   localWakeCommandId = -1;
   localWakePhraseId = -1;
+  localWakeTriggerRms = 0.0f;
+  localWakeTriggerPeak = 0.0f;
+  localWakeSuppressBurstCount = 0;
+  localWakeSuppressLastAtMs = 0;
 }
 
 bool pauseLocalWakeEngine() {
@@ -6083,6 +7346,8 @@ void resumeLocalWakeEngine() {
       localWakeTriggerPending = false;
       localWakeCommandId = -1;
       localWakePhraseId = -1;
+      localWakeTriggerRms = 0.0f;
+      localWakeTriggerPeak = 0.0f;
       sr_set_mode(LOCAL_WAKE_SR_MODE);
       return;
     }
@@ -6218,6 +7483,44 @@ void pollLocalWakeHealth(uint32_t nowMs) {
     return;
   }
 
+  const float rawPeak = micCapture.srRawPeakNorm();
+  const float lowRawPeakMin =
+      ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_MIN > 0.0005f
+      ? ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_MIN
+      : 0.0038f;
+  if (rawPeak < lowRawPeakMin) {
+    if (localWakeLowRawPeakStreak < 255) {
+      localWakeLowRawPeakStreak++;
+    }
+  } else {
+    localWakeLowRawPeakStreak = 0;
+  }
+
+  const uint8_t rawPeakStreakNeeded =
+      ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_STREAK > 0
+      ? ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_STREAK
+      : 1;
+  if (localWakeLowRawPeakStreak >= rawPeakStreakNeeded) {
+    const uint32_t recoverCooldownMs =
+        ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_RECOVER_COOLDOWN_MS > 1000
+        ? ASSISTANT_LOCAL_WAKE_HEALTH_RAWPK_RECOVER_COOLDOWN_MS
+        : 1000;
+    if ((nowMs - localWakeLastMicRecoverMs) >= recoverCooldownMs) {
+      localWakeLastMicRecoverMs = nowMs;
+      localWakeLowRawPeakStreak = 0;
+      Serial.println(
+          String("[WAKE] health: low rawpk ") + String(rawPeak, 4) +
+          ", re-probe mic enable");
+      stopLocalWakeEngine();
+      const bool switched = micCapture.recoverCaptureEnableIfLow(lowRawPeakMin);
+      if (!micCapture.prepareCaptureClock()) {
+        Serial.println("[WAKE] health: recover clock failed");
+      }
+      queueLocalWakeStart(switched ? "health rawpk switch" : "health rawpk rearm");
+      return;
+    }
+  }
+
   const uint32_t okNow = localWakeFillOkCount;
   if (okNow != localWakeLastOkObserved) {
     localWakeLastOkObserved = okNow;
@@ -6309,9 +7612,13 @@ void pollLocalWakeTrigger(uint32_t nowMs) {
   }
   const int commandId = localWakeCommandId;
   const int phraseId = localWakePhraseId;
+  const float triggerRms = localWakeTriggerRms;
+  const float triggerPeak = localWakeTriggerPeak;
   localWakeTriggerPending = false;
   localWakeCommandId = -1;
   localWakePhraseId = -1;
+  localWakeTriggerRms = 0.0f;
+  localWakeTriggerPeak = 0.0f;
 
   if (nowMs < handsFreeCooldownUntilMs) {
     return;
@@ -6323,41 +7630,21 @@ void pollLocalWakeTrigger(uint32_t nowMs) {
 
   switch (commandId) {
     case SR_CMD_WAKE_BOB: {
-      const float wakeRms = localWakeLiveRms;
-      const float wakePeak = localWakeLivePeak;
-      const float noiseRms = localWakeNoiseFloorRms > 0.0f ? localWakeNoiseFloorRms : wakeRms;
-      const float noisePeak = localWakeNoiseFloorPeak > 0.0f ? localWakeNoiseFloorPeak : wakePeak;
-
-      float neededRms = ASSISTANT_LOCAL_WAKE_MIN_TRIGGER_RMS;
-      const float adaptiveRms = noiseRms * ASSISTANT_LOCAL_WAKE_NOISE_RMS_MULTIPLIER;
-      if (adaptiveRms > neededRms) {
-        neededRms = adaptiveRms;
-      }
-
-      float neededPeak = ASSISTANT_LOCAL_WAKE_MIN_TRIGGER_PEAK;
-      const float adaptivePeak = noisePeak * ASSISTANT_LOCAL_WAKE_NOISE_PEAK_MULTIPLIER;
-      if (adaptivePeak > neededPeak) {
-        neededPeak = adaptivePeak;
-      }
-
-      const bool passRms = wakeRms >= neededRms;
-      const bool passPeak = wakePeak >= neededPeak;
-      if (!passRms || !passPeak) {
-        Serial.println(
-            String("[WAKE] suppress trigger rms=") + String(wakeRms, 4) +
-            " pk=" + String(wakePeak, 4) +
-            " need_rms=" + String(neededRms, 4) +
-            " need_pk=" + String(neededPeak, 4) +
-            " noise_rms=" + String(noiseRms, 4) +
-            " noise_pk=" + String(noisePeak, 4));
-        return;
-      }
+      const float wakeRms = triggerRms > 0.0f ? triggerRms : localWakeLiveRms;
+      const float wakePeak = triggerPeak > 0.0f ? triggerPeak : localWakeLivePeak;
+      Serial.println(
+          String("[WAKE] accept trigger rms=") + String(wakeRms, 4) +
+          " pk=" + String(wakePeak, 4));
+      localWakeSuppressBurstCount = 0;
+      localWakeSuppressLastAtMs = 0;
       handsFreeCooldownUntilMs = nowMs + LOCAL_WAKE_COOLDOWN_MS;
       handsFreeVadActiveFrames = 0;
       requestCapture(CaptureRequestSource::Wake, "WAKE");
       return;
     }
     case SR_CMD_CANCEL:
+      localWakeSuppressBurstCount = 0;
+      localWakeSuppressLastAtMs = 0;
       handsFreeCooldownUntilMs = nowMs + LOCAL_WAKE_COOLDOWN_MS;
       handsFreeVadActiveFrames = 0;
       captureRequested = false;
@@ -6365,16 +7652,22 @@ void pollLocalWakeTrigger(uint32_t nowMs) {
       setState(AssistantState::Idle, "Canceled");
       return;
     case SR_CMD_REPEAT:
+      localWakeSuppressBurstCount = 0;
+      localWakeSuppressLastAtMs = 0;
       handsFreeCooldownUntilMs = nowMs + LOCAL_WAKE_COOLDOWN_MS;
       handsFreeVadActiveFrames = 0;
       handleLocalRepeatCommand();
       return;
     case SR_CMD_STATUS:
+      localWakeSuppressBurstCount = 0;
+      localWakeSuppressLastAtMs = 0;
       handsFreeCooldownUntilMs = nowMs + LOCAL_WAKE_COOLDOWN_MS;
       handsFreeVadActiveFrames = 0;
       handleLocalStatusCommand();
       return;
     default:
+      localWakeSuppressBurstCount = 0;
+      localWakeSuppressLastAtMs = 0;
       setState(AssistantState::Idle, "Unknown local command");
       return;
   }
@@ -6423,12 +7716,15 @@ void pollHandsFreeTrigger(uint32_t nowMs) {
   }
 
   float rmsTrigger = ASSISTANT_VAD_TRIGGER_RMS > 0.001f ? ASSISTANT_VAD_TRIGGER_RMS : 0.001f;
-  const float adaptiveTrigger = handsFreeNoiseRms * 2.6f;
+  float noiseMultiplier = ASSISTANT_VAD_NOISE_MULTIPLIER;
+  if (noiseMultiplier < 1.05f || noiseMultiplier > 8.0f) {
+    noiseMultiplier = 2.6f;
+  }
+  const float adaptiveTrigger = handsFreeNoiseRms * noiseMultiplier;
   if (adaptiveTrigger > rmsTrigger) {
     rmsTrigger = adaptiveTrigger;
   }
-  const float peakTrigger = rmsTrigger * 2.8f;
-  const bool hot = level.rmsNorm >= rmsTrigger || level.peakNorm >= peakTrigger;
+  const bool hot = level.rmsNorm >= rmsTrigger;
   if (hot) {
     if (handsFreeVadActiveFrames < 20) {
       handsFreeVadActiveFrames++;
@@ -6870,6 +8166,8 @@ void runRecordToSdOnly() {
 }
 
 void runAssistantCycle(CaptureRequestSource triggerSource) {
+  const bool appendTranscriptToNotes = notesVoiceCaptureAppendPending;
+  notesVoiceCaptureAppendPending = false;
   cycleCancelRequested = false;
   const uint32_t cycleStartedMs = millis();
   lastCycleTotalMs = 0;
@@ -7159,6 +8457,9 @@ void runAssistantCycle(CaptureRequestSource triggerSource) {
   lastCycleSttMs = millis() - transcribingStartedMs;
 
   setTranscript(transcript);
+  if (appendTranscriptToNotes) {
+    appendNoteEntry("Voice", transcript);
+  }
   setState(AssistantState::Thinking, "Calling conversation");
   const uint32_t thinkingStartedMs = millis();
   drawScreen(true);
@@ -7303,13 +8604,18 @@ void setup() {
   dispDrv.draw_buf = &lvDrawBuf;
   lv_disp_drv_register(&dispDrv);
 
+#if ASSISTANT_PHYSICAL_INPUT_ENABLED
   static lv_indev_drv_t indevDrv;
   lv_indev_drv_init(&indevDrv);
   indevDrv.type = LV_INDEV_TYPE_POINTER;
   indevDrv.read_cb = lvglTouchReadCb;
   lv_indev_drv_register(&indevDrv);
+#else
+  Serial.println("[UI] Voice-only mode: touch input disabled");
+#endif
 
   loadWifiConfig();
+  loadTouchConfig();
   loadNotesData();
   loadSdCaptureState();
   reconnectSsid = configuredSsid;
@@ -7328,17 +8634,25 @@ void setup() {
     }
   }
 
+#if ASSISTANT_PHYSICAL_INPUT_ENABLED
   touchReady = touch.begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL, PIN_TOUCH_RST, PIN_TOUCH_INT, 100000, false);
   if (!touchReady) {
     Serial.println("[UI] Touch init failed; launcher will be display-only");
   } else {
     Serial.println("[UI] Touch init ok");
   }
+#else
+  touchReady = false;
+  Serial.println("[UI] Voice-only mode: BOOT button + touch disabled");
+#endif
   buildUi();
   refreshSdRecorderFileList(false);
   if (!sdReady) {
     uiSetRecorderStatus("Insert SD card to record");
   }
+#if ASSISTANT_PHYSICAL_INPUT_ENABLED == 0
+  uiSetControlsStatus("Voice-only mode active");
+#endif
   uiRefreshNotesPathLabel();
   if (notesText.length() > 0) {
     uiSetNotesStatus("Draft loaded");
@@ -7427,14 +8741,15 @@ void setup() {
   Serial.println(String("[WAKE] local detector ") + (localWakeEnabled ? "enabled" : "disabled"));
   Serial.println(String("[WAKE] sr gain ") + String(ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN, 2));
 #if ASSISTANT_HAS_LOCAL_SR
-  Serial.println("[WAKE] phrase: mister bob");
+  Serial.println("[WAKE] phrase: mr bob");
   Serial.println("[WAKE] mode: command");
 #endif
 
   WiFi.mode(WIFI_STA);
   WiFi.persistent(false);
-  WiFi.setAutoReconnect(true);
+  WiFi.setAutoReconnect(false);
   WiFi.setSleep(false);
+  registerWifiEventDebugHandlers();
   configTzTime(DEVICE_TZ, "pool.ntp.org", "time.nist.gov", "time.google.com");
   Serial.println(String("[TIME] tz=") + DEVICE_TZ);
   wifiLastStatus = WiFi.status();
@@ -7482,11 +8797,16 @@ void loop() {
   pollSdRecorderSession(nowMs);
   if ((nowMs - touchDebugLastStatsMs) >= 3000) {
     touchDebugLastStatsMs = nowMs;
+#if ASSISTANT_PHYSICAL_INPUT_ENABLED
     Serial.println(
         String("[TOUCH] poll=") + touchDebugReadCalls +
         " press=" + touchDebugPressCount +
-        " ready=" + (touchReady ? "1" : "0"));
+        " ready=" + (touchReady ? "1" : "0") +
+        " p=" + (touchMapProfile() + 1) +
+        " rawX[" + touchRawMinX + "," + touchRawMaxX + "]" +
+        " rawY[" + touchRawMinY + "," + touchRawMaxY + "]");
     touchDebugReadCalls = 0;
+#endif
   }
   if (localWakeEnabled &&
       handsFreeEnabled &&
@@ -7499,17 +8819,21 @@ void loop() {
   if (localWakeEnabled && (nowMs - lastWakeStatsLogMs) >= 3000) {
     lastWakeStatsLogMs = nowMs;
     const uint32_t clip = micCapture.srClipSamples();
+    const float liveGain = micCapture.srCurrentGain();
+    const float rawPeak = micCapture.srRawPeakNorm();
     Serial.println(
         String("[WAKE] stats ready=") + (localWakeReady ? "1" : "0") +
         " paused=" + (localWakePaused ? "1" : "0") +
         " ok=" + localWakeFillOkCount +
         " fail=" + localWakeFillFailCount +
         " clip=" + clip +
-        " gain=" + String(ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN, 2) +
+        " gain=" + String(liveGain, 2) +
+        " cfg=" + String(ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN, 2) +
         " nrms=" + String(localWakeNoiseFloorRms, 4) +
         " npk=" + String(localWakeNoiseFloorPeak, 4) +
         " rms=" + String(localWakeLiveRms, 4) +
-        " pk=" + String(localWakeLivePeak, 4));
+        " pk=" + String(localWakeLivePeak, 4) +
+        " rawpk=" + String(rawPeak, 4));
     if (clip > 0) {
       micCapture.resetSrClipSamples();
     }
@@ -7548,6 +8872,240 @@ void loop() {
       scheduleWifiReconnect(nowMs, true, "manual UI reconnect");
       setState(AssistantState::ConnectingWiFi, "Manual Wi-Fi reconnect");
       uiSetControlsStatus("Reconnecting Wi-Fi");
+    }
+  }
+
+  if (uiActionConfigWifiOpen) {
+    uiActionConfigWifiOpen = false;
+    uiShowConfigWifiSubmenu(true);
+  }
+
+  if (uiActionConfigWifiClose) {
+    uiActionConfigWifiClose = false;
+    uiShowConfigWifiSubmenu(false);
+  }
+
+  if (uiActionConfigWifiForget) {
+    uiActionConfigWifiForget = false;
+    clearWifiConfig();
+
+    configuredSsid = "";
+    configuredPassword = "";
+    reconnectSsid = "";
+    reconnectPassword = "";
+    wifiProfileFromPrefs = false;
+    wifiFallbackToSecretsAttempted = false;
+    wifiAuthFailureStreak = 0;
+    wifiConnectTargetRotate = 0;
+    wifiReconnectFailures = 0;
+    wifiReconnectPending = false;
+    wifiNextRetryAtMs = 0;
+    invalidateHaAuthProbeCache();
+
+    if (uiTaConfigWifiSsid) {
+      lv_textarea_set_text(uiTaConfigWifiSsid, "");
+    }
+    if (uiTaConfigWifiPassword) {
+      lv_textarea_set_text(uiTaConfigWifiPassword, "");
+    }
+    uiSetConfigWifiKeyboardVisible(false, nullptr);
+    uiActionConfigWifiSelectAp = -1;
+    uiWifiScanCount = 0;
+    uiRenderConfigWifiApList();
+
+    if (WiFi.status() == WL_CONNECTED) {
+      WiFi.disconnect(false, false);
+      delay(80);
+    }
+
+    setState(AssistantState::Idle, "Wi-Fi profile cleared");
+    uiSetControlsStatus("Wi-Fi profile cleared");
+    uiSetConfigWifiStatus("Saved Wi-Fi removed. Enter new credentials.");
+    Serial.println("[WIFI] saved profile removed via Settings");
+  }
+
+  if (uiActionConfigWifiScan) {
+    uiActionConfigWifiScan = false;
+    uiActionConfigWifiSelectAp = -1;
+    uiWifiScanCount = 0;
+    for (uint8_t i = 0; i < UI_WIFI_SCAN_RESULT_MAX; ++i) {
+      uiWifiScanSsid[i] = "";
+      uiWifiScanRssi[i] = -127;
+      uiWifiScanSecure[i] = false;
+    }
+    uiRenderConfigWifiApList();
+    uiSetConfigWifiStatus("Scanning nearby APs...");
+    Serial.println("[WIFI_UI] AP scan start");
+
+    const int count = WiFi.scanNetworks(false, true);
+    if (count < 0) {
+      uiSetConfigWifiStatus(String("AP scan failed (") + count + ")");
+      Serial.println(String("[WIFI_UI] AP scan failed code=") + count);
+    } else {
+      for (int i = 0; i < count; ++i) {
+        String ssid = WiFi.SSID(i);
+        ssid.replace("\r", "");
+        ssid.replace("\n", "");
+        ssid.trim();
+        if (ssid.length() == 0) {
+          continue;
+        }
+
+        const int32_t rssi = WiFi.RSSI(i);
+        const bool secure = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+
+        int8_t existingIndex = -1;
+        for (uint8_t slot = 0; slot < uiWifiScanCount; ++slot) {
+          if (uiWifiScanSsid[slot] == ssid) {
+            existingIndex = static_cast<int8_t>(slot);
+            break;
+          }
+        }
+
+        if (existingIndex >= 0) {
+          if (rssi > uiWifiScanRssi[existingIndex]) {
+            uiWifiScanRssi[existingIndex] = rssi;
+            uiWifiScanSecure[existingIndex] = secure;
+            int8_t bubble = existingIndex;
+            while (bubble > 0 && uiWifiScanRssi[bubble] > uiWifiScanRssi[bubble - 1]) {
+              const String swapSsid = uiWifiScanSsid[bubble - 1];
+              const int32_t swapRssi = uiWifiScanRssi[bubble - 1];
+              const bool swapSecure = uiWifiScanSecure[bubble - 1];
+              uiWifiScanSsid[bubble - 1] = uiWifiScanSsid[bubble];
+              uiWifiScanRssi[bubble - 1] = uiWifiScanRssi[bubble];
+              uiWifiScanSecure[bubble - 1] = uiWifiScanSecure[bubble];
+              uiWifiScanSsid[bubble] = swapSsid;
+              uiWifiScanRssi[bubble] = swapRssi;
+              uiWifiScanSecure[bubble] = swapSecure;
+              --bubble;
+            }
+          }
+          continue;
+        }
+
+        uint8_t insertAt = uiWifiScanCount;
+        for (uint8_t slot = 0; slot < uiWifiScanCount; ++slot) {
+          if (rssi > uiWifiScanRssi[slot]) {
+            insertAt = slot;
+            break;
+          }
+        }
+        if (insertAt >= UI_WIFI_SCAN_RESULT_MAX) {
+          continue;
+        }
+
+        const int end = uiWifiScanCount < UI_WIFI_SCAN_RESULT_MAX
+                            ? static_cast<int>(uiWifiScanCount)
+                            : static_cast<int>(UI_WIFI_SCAN_RESULT_MAX - 1);
+        for (int shift = end; shift > static_cast<int>(insertAt); --shift) {
+          uiWifiScanSsid[shift] = uiWifiScanSsid[shift - 1];
+          uiWifiScanRssi[shift] = uiWifiScanRssi[shift - 1];
+          uiWifiScanSecure[shift] = uiWifiScanSecure[shift - 1];
+        }
+
+        uiWifiScanSsid[insertAt] = ssid;
+        uiWifiScanRssi[insertAt] = rssi;
+        uiWifiScanSecure[insertAt] = secure;
+        if (uiWifiScanCount < UI_WIFI_SCAN_RESULT_MAX) {
+          uiWifiScanCount++;
+        }
+      }
+
+      if (uiWifiScanCount == 0) {
+        uiSetConfigWifiStatus("No APs found. Move closer and scan again.");
+        Serial.println("[WIFI_UI] AP scan found no visible SSIDs");
+      } else {
+        uiSetConfigWifiStatus("Scan complete. Tap an AP then enter password.");
+        Serial.println(
+            String("[WIFI_UI] AP scan complete showing=") + uiWifiScanCount +
+            " total=" + count);
+        for (uint8_t i = 0; i < uiWifiScanCount; ++i) {
+          Serial.println(
+              String("[WIFI_UI] ap[") + i +
+              "] '" + uiWifiScanSsid[i] +
+              "' rssi=" + uiWifiScanRssi[i] +
+              " secure=" + (uiWifiScanSecure[i] ? "1" : "0"));
+        }
+      }
+    }
+    WiFi.scanDelete();
+    uiRenderConfigWifiApList();
+  }
+
+  if (uiActionConfigWifiSelectAp >= 0) {
+    const int8_t selectedIndex = uiActionConfigWifiSelectAp;
+    uiActionConfigWifiSelectAp = -1;
+
+    if (selectedIndex >= 0 &&
+        selectedIndex < static_cast<int8_t>(uiWifiScanCount) &&
+        uiTaConfigWifiSsid) {
+      const String selectedSsid = uiWifiScanSsid[selectedIndex];
+      String previousSsid = String(lv_textarea_get_text(uiTaConfigWifiSsid));
+      previousSsid.replace("\r", "");
+      previousSsid.replace("\n", "");
+      previousSsid.trim();
+
+      lv_textarea_set_text(uiTaConfigWifiSsid, selectedSsid.c_str());
+      if (uiTaConfigWifiPassword && previousSsid != selectedSsid) {
+        lv_textarea_set_text(uiTaConfigWifiPassword, "");
+      }
+
+      uiSetConfigWifiStatus(String("Selected: ") + clipText(selectedSsid, 28) + ". Enter password.");
+      if (uiTaConfigWifiPassword) {
+        uiSetConfigWifiKeyboardVisible(true, uiTaConfigWifiPassword);
+      } else {
+        uiSetConfigWifiKeyboardVisible(true, uiTaConfigWifiSsid);
+      }
+    }
+  }
+
+  if (uiActionConfigWifiSave || uiActionConfigWifiConnect) {
+    const bool connectRequested = uiActionConfigWifiConnect;
+    uiActionConfigWifiSave = false;
+    uiActionConfigWifiConnect = false;
+
+    if (!uiTaConfigWifiSsid || !uiTaConfigWifiPassword) {
+      uiSetConfigWifiStatus("Wi-Fi editor unavailable");
+    } else {
+      String ssid = String(lv_textarea_get_text(uiTaConfigWifiSsid));
+      String password = String(lv_textarea_get_text(uiTaConfigWifiPassword));
+      ssid.replace("\r", "");
+      ssid.replace("\n", "");
+      password.replace("\r", "");
+      password.replace("\n", "");
+      ssid.trim();
+
+      if (ssid.length() == 0) {
+        uiSetConfigWifiStatus("SSID is required");
+      } else {
+        configuredSsid = ssid;
+        configuredPassword = password;
+        wifiProfileFromPrefs = true;
+        wifiFallbackToSecretsAttempted = false;
+        reconnectSsid = configuredSsid;
+        reconnectPassword = configuredPassword;
+        saveWifiConfig(configuredSsid, configuredPassword);
+        invalidateHaAuthProbeCache();
+        uiSetConfigWifiStatus(String("Saved profile: ") + clipText(configuredSsid, 34));
+
+        if (connectRequested) {
+          if (stateBusy()) {
+            uiSetConfigWifiStatus("Saved. Connect after current task");
+          } else {
+            if (WiFi.status() == WL_CONNECTED) {
+              WiFi.disconnect(false, false);
+              delay(80);
+            }
+            wifiReconnectFailures = 0;
+            wifiReconnectPending = false;
+            wifiNextRetryAtMs = 0;
+            scheduleWifiReconnect(nowMs, true, "settings wifi connect");
+            setState(AssistantState::ConnectingWiFi, String("Connecting ") + clipText(configuredSsid, 24));
+            uiSetControlsStatus("Reconnecting Wi-Fi");
+            uiSetConfigWifiStatus(String("Connecting ") + clipText(configuredSsid, 34));
+          }
+        }
+      }
     }
   }
 
@@ -7640,15 +9198,43 @@ void loop() {
     refreshSdRecorderFileList(true);
   }
 
+  if (uiActionTouchCycleMap) {
+    uiActionTouchCycleMap = false;
+    const uint8_t nextProfile = cycleTouchMapProfile();
+    const String mapText = touchMapProfileText();
+    Serial.println(String("[TOUCH] profile -> ") + mapText);
+    uiSetControlsStatus(String("Touch map ") + String(nextProfile + 1) + "/2");
+    uiSetNotesStatus(mapText);
+    uiDirty = true;
+  }
+
   if (uiActionNotesNew) {
     uiActionNotesNew = false;
-    uiBeginNewNoteDraft(true);
+    uiBeginNewNoteDraft(ASSISTANT_MANUAL_TEXT_INPUT_ENABLED != 0);
     saveNotesData();
+  }
+
+  if (uiActionNotesVoiceCapture) {
+    uiActionNotesVoiceCapture = false;
+    if (stateBusy()) {
+      cycleCancelRequested = true;
+      uiSetNotesStatus("Stop requested");
+    } else {
+      notesVoiceCaptureAppendPending = true;
+      cycleCancelRequested = false;
+      requestCapture(CaptureRequestSource::Unknown, "NOTES");
+      uiSetNotesStatus("Listening...");
+    }
   }
 
   if (uiActionNotesToggleKeyboard) {
     uiActionNotesToggleKeyboard = false;
+#if ASSISTANT_MANUAL_TEXT_INPUT_ENABLED
     uiShowNotesKeyboard(!notesKeyboardVisible);
+#else
+    uiShowNotesKeyboard(false);
+    uiSetNotesStatus("Manual typing disabled; use voice");
+#endif
   }
 
   if (uiActionNotesSave) {

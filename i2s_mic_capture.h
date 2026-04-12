@@ -14,6 +14,54 @@
 #define ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN 1.8f
 #endif
 
+#ifndef ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN
+#define ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN 1
+#endif
+
+#ifndef ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_MIN
+#define ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_MIN 2.2f
+#endif
+
+#ifndef ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_MAX
+#define ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_MAX 6.2f
+#endif
+
+#ifndef ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_QUIET_PEAK
+#define ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_QUIET_PEAK 0.050f
+#endif
+
+#ifndef ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_HOT_PEAK
+#define ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_HOT_PEAK 0.220f
+#endif
+
+#ifndef ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_STEP_UP
+#define ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_STEP_UP 1.08f
+#endif
+
+#ifndef ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_STEP_DOWN
+#define ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_STEP_DOWN 0.90f
+#endif
+
+#ifndef ASSISTANT_SPEAKER_OUTPUT_GAIN
+#define ASSISTANT_SPEAKER_OUTPUT_GAIN 1.0f
+#endif
+
+#ifndef ASSISTANT_AUDIO_EN_AUTOPROBE_ON_BOOT
+#define ASSISTANT_AUDIO_EN_AUTOPROBE_ON_BOOT 0
+#endif
+
+#ifndef ASSISTANT_AUDIO_EN_AUTOPROBE_MIN_PEAK
+#define ASSISTANT_AUDIO_EN_AUTOPROBE_MIN_PEAK 0.0035f
+#endif
+
+#ifndef ASSISTANT_AUDIO_EN_AUTOPROBE_SWITCH_RATIO
+#define ASSISTANT_AUDIO_EN_AUTOPROBE_SWITCH_RATIO 1.25f
+#endif
+
+#ifndef ASSISTANT_AUDIO_EN_AUTOPROBE_SWITCH_MARGIN
+#define ASSISTANT_AUDIO_EN_AUTOPROBE_SWITCH_MARGIN 0.0025f
+#endif
+
 struct CaptureMetrics {
   float rmsNorm = 0.0f;
   float peakNorm = 0.0f;
@@ -72,6 +120,9 @@ class I2SMicCapture {
     activeSampleRate_ = sampleRate_;
     activeSlotMode_ = I2S_SLOT_MODE_STEREO;
     ready_ = true;
+    srAdaptiveGain_ = ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN > 0.2f ? ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN : 1.0f;
+    srLastAppliedGain_ = srAdaptiveGain_;
+    srLastRawPeakNorm_ = 0.0f;
 
     if (!preRollBuffer_) {
       const size_t preRollBytes = kPreRollMaxSamples_ * sizeof(int16_t);
@@ -99,7 +150,11 @@ class I2SMicCapture {
     // ES3C28P reference demos keep AP/EN low for both mic and speaker path.
     captureEnableHigh_ = false;
     setAudioEnable(false);
+#if ASSISTANT_AUDIO_EN_AUTOPROBE_ON_BOOT
+    recoverCaptureEnableIfLow(ASSISTANT_AUDIO_EN_AUTOPROBE_MIN_PEAK);
+#else
     Serial.println("[MIC] EN fixed LOW for capture/playback");
+#endif
     return true;
   }
 
@@ -429,12 +484,38 @@ class I2SMicCapture {
     i2s_.setTimeout(80);
 
     size_t played = 0;
+    float outputGain = ASSISTANT_SPEAKER_OUTPUT_GAIN;
+    if (outputGain < 0.2f) {
+      outputGain = 0.2f;
+    }
+    if (outputGain > 8.0f) {
+      outputGain = 8.0f;
+    }
+    int16_t boostedSamples[512] = {0};
     while (played < byteCount) {
       const size_t remaining = byteCount - played;
       const size_t chunkBytes = remaining > 1024 ? 1024 : remaining;
-      const size_t bytesWritten = i2s_.write(
-          reinterpret_cast<const uint8_t*>(pcmBytes + played),
-          chunkBytes);
+      size_t bytesWritten = 0;
+      if (outputGain > 1.01f) {
+        const int16_t* src = reinterpret_cast<const int16_t*>(pcmBytes + played);
+        const size_t sampleCount = chunkBytes / sizeof(int16_t);
+        for (size_t i = 0; i < sampleCount; ++i) {
+          int32_t scaled = static_cast<int32_t>(src[i] * outputGain);
+          if (scaled > 32767) {
+            scaled = 32767;
+          } else if (scaled < -32768) {
+            scaled = -32768;
+          }
+          boostedSamples[i] = static_cast<int16_t>(scaled);
+        }
+        bytesWritten = i2s_.write(
+            reinterpret_cast<const uint8_t*>(boostedSamples),
+            chunkBytes);
+      } else {
+        bytesWritten = i2s_.write(
+            reinterpret_cast<const uint8_t*>(pcmBytes + played),
+            chunkBytes);
+      }
       if (bytesWritten == 0) {
         const uint32_t nowMs = millis();
         const bool stalled = (nowMs - lastProgressMs) > 1800;
@@ -498,6 +579,9 @@ class I2SMicCapture {
 
     activeSampleRate_ = sampleRate_;
     activeSlotMode_ = I2S_SLOT_MODE_STEREO;
+    srAdaptiveGain_ = ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN > 0.2f ? ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN : 1.0f;
+    srLastAppliedGain_ = srAdaptiveGain_;
+    srLastRawPeakNorm_ = 0.0f;
     setAudioEnable(false);
     flushIoBuffers();
     return true;
@@ -522,27 +606,79 @@ class I2SMicCapture {
     // recognizer confidence.
     int16_t* samples = reinterpret_cast<int16_t*>(out);
     const size_t stereoFrames = got / (sizeof(int16_t) * 2);
-    float effectiveSrGain = ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN;
-    if (effectiveSrGain > 1.01f && stereoFrames > 0) {
-      int32_t maxAbs = 0;
-      for (size_t i = 0; i < stereoFrames; ++i) {
-        const int16_t left = samples[i * 2];
-        const int16_t right = samples[i * 2 + 1];
-        const int32_t absLeft = left < 0 ? -static_cast<int32_t>(left) : static_cast<int32_t>(left);
-        const int32_t absRight = right < 0 ? -static_cast<int32_t>(right) : static_cast<int32_t>(right);
-        const int32_t monoAbs = absLeft >= absRight ? absLeft : absRight;
-        if (monoAbs > maxAbs) {
-          maxAbs = monoAbs;
-        }
-      }
-      if (maxAbs > 0) {
-        // Keep SR input linear by backing off gain before clipping.
-        const float clipSafeGain = 30000.0f / static_cast<float>(maxAbs);
-        if (effectiveSrGain > clipSafeGain) {
-          effectiveSrGain = clipSafeGain;
-        }
+    float configuredSrGain = ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN;
+    if (configuredSrGain < 0.2f) {
+      configuredSrGain = 1.0f;
+    }
+    float effectiveSrGain = configuredSrGain;
+    int32_t maxAbs = 0;
+    for (size_t i = 0; i < stereoFrames; ++i) {
+      const int16_t left = samples[i * 2];
+      const int16_t right = samples[i * 2 + 1];
+      const int32_t absLeft = left < 0 ? -static_cast<int32_t>(left) : static_cast<int32_t>(left);
+      const int32_t absRight = right < 0 ? -static_cast<int32_t>(right) : static_cast<int32_t>(right);
+      const int32_t monoAbs = absLeft >= absRight ? absLeft : absRight;
+      if (monoAbs > maxAbs) {
+        maxAbs = monoAbs;
       }
     }
+    const float rawPeakNorm = maxAbs > 0 ? (static_cast<float>(maxAbs) / 32768.0f) : 0.0f;
+    srLastRawPeakNorm_ = rawPeakNorm;
+
+#if ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN
+    if (srAdaptiveGain_ <= 0.0f) {
+      srAdaptiveGain_ = configuredSrGain;
+    }
+    float minGain = ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_MIN;
+    float maxGain = ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_MAX;
+    if (minGain < 0.2f) {
+      minGain = 0.2f;
+    }
+    if (maxGain < minGain) {
+      maxGain = minGain;
+    }
+    float quietPeak = ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_QUIET_PEAK;
+    float hotPeak = ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_HOT_PEAK;
+    if (quietPeak < 0.005f) {
+      quietPeak = 0.005f;
+    }
+    if (hotPeak < quietPeak + 0.02f) {
+      hotPeak = quietPeak + 0.02f;
+    }
+    float stepUp = ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_STEP_UP;
+    float stepDown = ASSISTANT_LOCAL_WAKE_ADAPTIVE_GAIN_STEP_DOWN;
+    if (stepUp < 1.0f || stepUp > 1.4f) {
+      stepUp = 1.08f;
+    }
+    if (stepDown < 0.5f || stepDown > 1.0f) {
+      stepDown = 0.90f;
+    }
+
+    if (rawPeakNorm > hotPeak) {
+      srAdaptiveGain_ *= stepDown;
+    } else if (rawPeakNorm < quietPeak) {
+      srAdaptiveGain_ *= stepUp;
+    } else {
+      // Keep gain centered on configured target when level is in-range.
+      srAdaptiveGain_ = (srAdaptiveGain_ * 0.985f) + (configuredSrGain * 0.015f);
+    }
+
+    if (srAdaptiveGain_ < minGain) {
+      srAdaptiveGain_ = minGain;
+    } else if (srAdaptiveGain_ > maxGain) {
+      srAdaptiveGain_ = maxGain;
+    }
+    effectiveSrGain = srAdaptiveGain_;
+#endif
+
+    if (effectiveSrGain > 1.01f && maxAbs > 0) {
+      // Keep SR input linear by backing off gain before clipping.
+      const float clipSafeGain = 30000.0f / static_cast<float>(maxAbs);
+      if (effectiveSrGain > clipSafeGain) {
+        effectiveSrGain = clipSafeGain;
+      }
+    }
+    srLastAppliedGain_ = effectiveSrGain;
 
     for (size_t i = 0; i < stereoFrames; ++i) {
       const int16_t left = samples[i * 2];
@@ -596,6 +732,24 @@ class I2SMicCapture {
   uint32_t sampleRate() const { return sampleRate_; }
   uint32_t srClipSamples() const { return srClipSamples_; }
   void resetSrClipSamples() { srClipSamples_ = 0; }
+  float srCurrentGain() const { return srLastAppliedGain_; }
+  float srRawPeakNorm() const { return srLastRawPeakNorm_; }
+  bool recoverCaptureEnableIfLow(float lowPeakNorm = 0.0035f) {
+    if (!ready_) {
+      return false;
+    }
+
+    if (!setClock(sampleRate_, I2S_SLOT_MODE_STEREO)) {
+      return false;
+    }
+
+    const float currentPeak = probeMicPeakNormForEnable(captureEnableHigh_);
+    if (currentPeak >= lowPeakNorm) {
+      setAudioEnable(captureEnableHigh_);
+      return false;
+    }
+    return probeCaptureEnableLevel(currentPeak, true);
+  }
 
  private:
   void setAudioEnable(bool high) {
@@ -637,17 +791,36 @@ class I2SMicCapture {
     return static_cast<float>(peak) / 32768.0f;
   }
 
-  void autoSelectCaptureEnableLevel() {
-    const float peakHigh = probeMicPeakNormForEnable(true);
-    const float peakLow = probeMicPeakNormForEnable(false);
+  bool probeCaptureEnableLevel(float currentPeak, bool includeLowSignalTag) {
+    const bool previous = captureEnableHigh_;
+    const bool alternate = !previous;
+    const float altPeak = probeMicPeakNormForEnable(alternate);
 
-    captureEnableHigh_ = peakHigh > peakLow;
+    float ratio = ASSISTANT_AUDIO_EN_AUTOPROBE_SWITCH_RATIO;
+    if (ratio < 1.02f || ratio > 4.0f) {
+      ratio = 1.25f;
+    }
+    float margin = ASSISTANT_AUDIO_EN_AUTOPROBE_SWITCH_MARGIN;
+    if (margin < 0.0f || margin > 0.20f) {
+      margin = 0.0025f;
+    }
+
+    const bool useAlternate =
+        altPeak > (currentPeak * ratio) &&
+        (altPeak - currentPeak) >= margin;
+
+    captureEnableHigh_ = useAlternate ? alternate : previous;
     setAudioEnable(captureEnableHigh_);
+    flushIoBuffers();
 
     Serial.println(
-        String("[MIC] EN probe high=") + String(peakHigh * 100.0f, 2) +
-        "% low=" + String(peakLow * 100.0f, 2) +
-        "% -> capture EN " + (captureEnableHigh_ ? "HIGH" : "LOW"));
+        String("[MIC] EN probe keep=") + (previous ? "HIGH" : "LOW") +
+        " pk=" + String(currentPeak * 100.0f, 2) +
+        "% alt=" + (alternate ? "HIGH" : "LOW") +
+        " pk=" + String(altPeak * 100.0f, 2) +
+        "% -> use " + (captureEnableHigh_ ? "HIGH" : "LOW") +
+        (includeLowSignalTag ? " (low-signal recover)" : ""));
+    return captureEnableHigh_ != previous;
   }
 
   bool setClock(uint32_t sampleRate, i2s_slot_mode_t slotMode) {
@@ -681,4 +854,7 @@ class I2SMicCapture {
   bool audioEnableHigh_ = false;
   bool captureEnableHigh_ = false;
   uint32_t srClipSamples_ = 0;
+  float srAdaptiveGain_ = ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN;
+  float srLastAppliedGain_ = ASSISTANT_LOCAL_WAKE_DIGITAL_GAIN;
+  float srLastRawPeakNorm_ = 0.0f;
 };
