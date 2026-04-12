@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell -ExecutionPolicy Bypass -File \"c:/Users/justi/Documents/Arduino/mrbob/flash_sr.ps1\")",
+      "Bash(powershell -Command \"Get-PnpDevice -Class Ports -Status OK | Select-Object FriendlyName | Sort-Object FriendlyName\")",
+      "Bash(powershell -ExecutionPolicy Bypass -File \"c:/Users/justi/Documents/Arduino/mrbob/flash_sr.ps1\" -Port COM3)",
+      "Bash(powershell -ExecutionPolicy Bypass -File flash_sr.ps1 -Port COM3)",
+      "Bash(./arduino-cli.exe monitor:*)",
+      "Bash(powershell -Command ':*)",
+      "Bash(ls c:/Users/justi/Documents/Arduino/mrbob/secrets*.h)"
+    ]
+  }
+}

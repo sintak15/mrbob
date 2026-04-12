@@ -277,15 +277,15 @@ static const uint16_t UI_WIFI_KEYBOARD_HEIGHT = 132;
 static const uint8_t UI_WIFI_SCAN_RESULT_MAX = 3;
 static const uint8_t UI_NAV_HISTORY_MAX = 16;
 static const uint16_t UI_TAB_INDEX_LAUNCHER = 0;
-static const uint16_t UI_TAB_INDEX_TODO = 1;
-static const uint16_t UI_TAB_INDEX_CALENDAR = 2;
+static const uint16_t UI_TAB_INDEX_SETTINGS = 1;
+static const uint16_t UI_TAB_INDEX_SYSTEM = 2;
 static const uint16_t UI_TAB_INDEX_NOTES = 3;
-static const uint16_t UI_TAB_INDEX_CONFIG = 4;
-static const uint16_t UI_TAB_INDEX_ASSISTANT = 5;
-static const uint16_t UI_TAB_INDEX_CONTROLS = 6;
-static const uint16_t UI_TAB_INDEX_DIAGNOSTICS = 7;
-static const uint16_t UI_TAB_INDEX_LOGS = 8;
-static const uint16_t UI_TAB_INDEX_RECORDER = 9;
+static const uint16_t UI_TAB_INDEX_TODO = 4;
+static const uint16_t UI_TAB_INDEX_CALENDAR = 5;
+static const uint16_t UI_TAB_INDEX_ASSISTANT = 6;
+static const uint16_t UI_TAB_INDEX_CONTROLS = 7;
+static const uint16_t UI_TAB_INDEX_RECORDER = 8;
+static const uint16_t UI_TAB_INDEX_LOGS = 9;
 static const uint16_t UI_TAB_COUNT = 10;
 static const size_t NOTES_MAX_CHARS = 1600;
 
@@ -828,7 +828,7 @@ bool isSsidVisibleNow(const String& targetSsid);
 void drawScreen(bool force) {
   const uint32_t nowMs = millis();
   uint32_t minRefreshMs = state == AssistantState::Listening ? 95 : 340;
-  if (uiCurrentTabIndex == UI_TAB_INDEX_DIAGNOSTICS) {
+  if (uiCurrentTabIndex == UI_TAB_INDEX_SYSTEM) {
     minRefreshMs = 260;
   }
 
@@ -1323,11 +1323,6 @@ void uiNavigateToTab(uint16_t tabIndex, bool pushHistory, lv_anim_enable_t anim)
   if (!uiTabview || tabIndex >= UI_TAB_COUNT) {
     return;
   }
-#if ASSISTANT_NOTES_SECTION_ENABLED == 0
-  if (tabIndex == UI_TAB_INDEX_NOTES) {
-    tabIndex = UI_TAB_INDEX_RECORDER;
-  }
-#endif
   if (uiCurrentTabIndex == UI_TAB_INDEX_NOTES &&
       tabIndex != UI_TAB_INDEX_NOTES &&
       notesKeyboardVisible) {
@@ -1380,61 +1375,21 @@ void uiOpenLauncherTabEventCb(lv_event_t* e) {
   }
 }
 
-void uiOpenTodoTabEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_TODO, true, LV_ANIM_ON);
-    uiActionRefreshTodo = true;
-    uiSetTodoStatus("Refreshing...");
-  }
-}
-
-void uiOpenCalendarTabEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_CALENDAR, true, LV_ANIM_ON);
-    uiActionRefreshCalendar = true;
-    uiSetCalendarStatus("Refreshing...");
-  }
-}
-
 void uiOpenNotesTabEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-#if ASSISTANT_NOTES_SECTION_ENABLED
     uiNavigateToTab(UI_TAB_INDEX_NOTES, true, LV_ANIM_ON);
-#else
-    uiNavigateToTab(UI_TAB_INDEX_RECORDER, true, LV_ANIM_ON);
-    uiActionRecorderRefresh = true;
-    uiSetRecorderStatus("Notes removed; use Transcribe");
-#endif
   }
 }
 
 void uiOpenConfigTabEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_CONFIG, true, LV_ANIM_ON);
-  }
-}
-
-void uiOpenAssistantTabEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_ASSISTANT, true, LV_ANIM_ON);
-  }
-}
-
-void uiOpenControlsTabEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_CONTROLS, true, LV_ANIM_ON);
+    uiNavigateToTab(UI_TAB_INDEX_SETTINGS, true, LV_ANIM_ON);
   }
 }
 
 void uiOpenDiagnosticsTabEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_DIAGNOSTICS, true, LV_ANIM_ON);
-  }
-}
-
-void uiOpenLogsTabEventCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED && uiTabview) {
-    uiNavigateToTab(UI_TAB_INDEX_LOGS, true, LV_ANIM_ON);
+    uiNavigateToTab(UI_TAB_INDEX_SYSTEM, true, LV_ANIM_ON);
   }
 }
 
@@ -1652,7 +1607,7 @@ void uiNotesClearButtonEventCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
     return;
   }
-  uiActionNotesAddReply = true;
+  uiActionNotesClear = true;
 }
 
 void uiTouchCycleMapButtonEventCb(lv_event_t* e) {
@@ -1663,18 +1618,13 @@ void uiTouchCycleMapButtonEventCb(lv_event_t* e) {
 }
 
 void uiStylePanel(lv_obj_t* panel, uint32_t bgColor, uint32_t borderColor) {
-  (void)bgColor;
-  (void)borderColor;
-  // Match the auditor-inspired black + dark-surface foundation.
-  const uint32_t themedBg = 0x000000;
-  const uint32_t themedBorder = 0x222222;
   const lv_style_selector_t s = LV_PART_MAIN | LV_STATE_DEFAULT;
-  lv_obj_set_style_bg_color(panel, lv_color_hex(themedBg), s);
-  lv_obj_set_style_bg_grad_color(panel, lv_color_hex(themedBg), s);
+  lv_obj_set_style_bg_color(panel, lv_color_hex(bgColor), s);
+  lv_obj_set_style_bg_grad_color(panel, lv_color_hex(bgColor), s);
   lv_obj_set_style_bg_grad_dir(panel, LV_GRAD_DIR_NONE, s);
   lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, s);
   lv_obj_set_style_border_width(panel, 1, s);
-  lv_obj_set_style_border_color(panel, lv_color_hex(themedBorder), s);
+  lv_obj_set_style_border_color(panel, lv_color_hex(borderColor), s);
   lv_obj_set_style_border_opa(panel, LV_OPA_COVER, s);
   lv_obj_set_style_radius(panel, 6, s);
   lv_obj_set_style_shadow_width(panel, 0, s);
@@ -2095,26 +2045,29 @@ void buildUi() {
   }
 
   lv_obj_t* tabLauncher = lv_tabview_add_tab(uiTabview, "Launcher");
+  lv_obj_t* tabSettings = lv_tabview_add_tab(uiTabview, "Settings");
+  lv_obj_t* tabSystem = lv_tabview_add_tab(uiTabview, "System");
+  lv_obj_t* tabNotes = lv_tabview_add_tab(uiTabview, "Notes");
   lv_obj_t* tabTodo = lv_tabview_add_tab(uiTabview, "To-Do");
   lv_obj_t* tabCalendar = lv_tabview_add_tab(uiTabview, "Calendar");
-  lv_obj_t* tabNotes = lv_tabview_add_tab(uiTabview, "Notes");
-  lv_obj_t* tabConfig = lv_tabview_add_tab(uiTabview, "Tools");
   lv_obj_t* tabAssistant = lv_tabview_add_tab(uiTabview, "Assistant");
   lv_obj_t* tabControls = lv_tabview_add_tab(uiTabview, "Actions");
-  lv_obj_t* tabDiagnostics = lv_tabview_add_tab(uiTabview, "System");
-  lv_obj_t* tabLogs = lv_tabview_add_tab(uiTabview, "History");
   lv_obj_t* tabRecorder = lv_tabview_add_tab(uiTabview, "Recorder");
+  lv_obj_t* tabLogs = lv_tabview_add_tab(uiTabview, "Logs");
+
+  lv_obj_t* tabDiagnostics = tabSystem; // Alias used later in the file
+
   lv_obj_t* tabs[UI_TAB_COUNT] = {
       tabLauncher,
+      tabSettings,
+      tabSystem,
+      tabNotes,
       tabTodo,
       tabCalendar,
-      tabNotes,
-      tabConfig,
       tabAssistant,
       tabControls,
-      tabDiagnostics,
-      tabLogs,
       tabRecorder,
+      tabLogs
   };
   for (uint16_t i = 0; i < UI_TAB_COUNT; ++i) {
     lv_obj_set_scrollbar_mode(tabs[i], LV_SCROLLBAR_MODE_OFF);
@@ -2238,7 +2191,6 @@ void buildUi() {
   lv_obj_set_layout(uiLauncherMainGrid, LV_LAYOUT_GRID);
   static lv_coord_t launcherMainCols[] = {
       LV_GRID_FR(1),
-      LV_GRID_FR(1),
       LV_GRID_TEMPLATE_LAST};
   static lv_coord_t launcherMainRows[] = {
       LV_GRID_FR(1),
@@ -2253,61 +2205,28 @@ void buildUi() {
 
   uiCreateLauncherTile(
       uiLauncherMainGrid,
-#if ASSISTANT_NOTES_SECTION_ENABLED
-      LV_SYMBOL_EDIT,
-      "Notes",
-      0,
-      0,
-      uiOpenNotesTabEventCb,
-      0x00B5FF);
-#else
-      LV_SYMBOL_FILE,
-      "Transcribe",
-      0,
-      0,
-      uiOpenTranscribeManagerEventCb,
-      0x00B5FF);
-#endif
-  uiCreateLauncherTile(
-      uiLauncherMainGrid,
-      LV_SYMBOL_BELL,
-      "Calendar",
-      1,
-      0,
-      uiOpenCalendarTabEventCb,
-      0x2D6A50);
-  uiCreateLauncherTile(
-      uiLauncherMainGrid,
-      LV_SYMBOL_FILE,
-      "To-Do\nList",
-      0,
-      1,
-      uiOpenTodoTabEventCb,
-      0x3D8DBC);
-  uiCreateLauncherTile(
-      uiLauncherMainGrid,
-      LV_SYMBOL_AUDIO,
-      "Voice\nAssistant",
-      1,
-      1,
-      uiOpenAssistantTabEventCb,
-      0x4EA7DB);
-  uiCreateLauncherTile(
-      uiLauncherMainGrid,
       LV_SYMBOL_SETTINGS,
       "Settings",
       0,
-      2,
+      0,
       uiOpenConfigTabEventCb,
       0xAFAFAF);
   uiCreateLauncherTile(
       uiLauncherMainGrid,
       LV_SYMBOL_WARNING,
-      "System\nInfo",
+      "System Info",
+      0,
       1,
-      2,
       uiOpenDiagnosticsTabEventCb,
       0xFFAA00);
+  uiCreateLauncherTile(
+      uiLauncherMainGrid,
+      LV_SYMBOL_FILE,
+      "Notes",
+      0,
+      2,
+      uiOpenNotesTabEventCb,
+      0x00B5FF);
 
   uiLabelLauncherState = nullptr;
   uiLabelLauncherWifi = nullptr;
@@ -2431,7 +2350,7 @@ void buildUi() {
   uiStyleLauncherButton(uiBtnNotesClear, 0xA24D5A, 0x250F16);
   lv_obj_add_event_cb(uiBtnNotesClear, uiNotesClearButtonEventCb, LV_EVENT_CLICKED, nullptr);
   lv_obj_t* notesClearLabel = lv_label_create(uiBtnNotesClear);
-  lv_label_set_text(notesClearLabel, "Reply");
+  lv_label_set_text(notesClearLabel, "Clear");
   lv_obj_center(notesClearLabel);
 
   uiLabelNotesStatus = lv_label_create(uiNotesPanel);
@@ -2463,8 +2382,8 @@ void buildUi() {
   lv_obj_add_event_cb(uiTaNotesEditor, uiNotesEditorChangedEventCb, LV_EVENT_VALUE_CHANGED, nullptr);
 #endif
 
-  uiBuildSubmenuHeader(tabConfig, "Tools");
-  lv_obj_t* configPanel = lv_obj_create(tabConfig);
+  uiBuildSubmenuHeader(tabSettings, "Settings");
+  lv_obj_t* configPanel = lv_obj_create(tabSettings);
   lv_obj_set_size(configPanel, SCREEN_WIDTH - 12, UI_CONTENT_HEIGHT - 46);
   lv_obj_align(configPanel, LV_ALIGN_TOP_MID, 0, 40);
   uiStylePanel(configPanel, 0x060A12, 0x172132);
@@ -2478,57 +2397,9 @@ void buildUi() {
   const int16_t cfgColGap = 8;
   const int16_t cfgRowGap = 8;
 
-  lv_obj_t* configAssistantBtn = lv_btn_create(configPanel);
-  lv_obj_set_size(configAssistantBtn, cfgBtnW, cfgBtnH);
-  lv_obj_align(configAssistantBtn, LV_ALIGN_TOP_LEFT, 0, 0);
-  uiStyleLauncherButton(configAssistantBtn, 0x2A6683, 0x09131E);
-  lv_obj_add_event_cb(configAssistantBtn, uiOpenAssistantTabEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* configAssistantLabel = lv_label_create(configAssistantBtn);
-  lv_label_set_text(configAssistantLabel, "Voice Status");
-  lv_label_set_long_mode(configAssistantLabel, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(configAssistantLabel, cfgBtnW - 10);
-  lv_obj_set_style_text_align(configAssistantLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-  lv_obj_center(configAssistantLabel);
-
-  lv_obj_t* configControlsBtn = lv_btn_create(configPanel);
-  lv_obj_set_size(configControlsBtn, cfgBtnW, cfgBtnH);
-  lv_obj_align(configControlsBtn, LV_ALIGN_TOP_LEFT, cfgBtnW + cfgColGap, 0);
-  uiStyleLauncherButton(configControlsBtn, 0x2D6A50, 0x0A1612);
-  lv_obj_add_event_cb(configControlsBtn, uiOpenControlsTabEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* configControlsLabel = lv_label_create(configControlsBtn);
-  lv_label_set_text(configControlsLabel, "Actions");
-  lv_label_set_long_mode(configControlsLabel, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(configControlsLabel, cfgBtnW - 10);
-  lv_obj_set_style_text_align(configControlsLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-  lv_obj_center(configControlsLabel);
-
-  lv_obj_t* configDiagBtn = lv_btn_create(configPanel);
-  lv_obj_set_size(configDiagBtn, cfgBtnW, cfgBtnH);
-  lv_obj_align(configDiagBtn, LV_ALIGN_TOP_LEFT, 0, cfgBtnH + cfgRowGap);
-  uiStyleLauncherButton(configDiagBtn, 0x70562C, 0x171108);
-  lv_obj_add_event_cb(configDiagBtn, uiOpenDiagnosticsTabEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* configDiagLabel = lv_label_create(configDiagBtn);
-  lv_label_set_text(configDiagLabel, "System");
-  lv_label_set_long_mode(configDiagLabel, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(configDiagLabel, cfgBtnW - 10);
-  lv_obj_set_style_text_align(configDiagLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-  lv_obj_center(configDiagLabel);
-
-  lv_obj_t* configLogsBtn = lv_btn_create(configPanel);
-  lv_obj_set_size(configLogsBtn, cfgBtnW, cfgBtnH);
-  lv_obj_align(configLogsBtn, LV_ALIGN_TOP_LEFT, cfgBtnW + cfgColGap, cfgBtnH + cfgRowGap);
-  uiStyleLauncherButton(configLogsBtn, 0x4E4473, 0x151125);
-  lv_obj_add_event_cb(configLogsBtn, uiOpenLogsTabEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* configLogsLabel = lv_label_create(configLogsBtn);
-  lv_label_set_text(configLogsLabel, "History");
-  lv_label_set_long_mode(configLogsLabel, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(configLogsLabel, cfgBtnW - 10);
-  lv_obj_set_style_text_align(configLogsLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-  lv_obj_center(configLogsLabel);
-
   lv_obj_t* configWifiBtn = lv_btn_create(configPanel);
   lv_obj_set_size(configWifiBtn, cfgBtnW, cfgBtnH);
-  lv_obj_align(configWifiBtn, LV_ALIGN_TOP_LEFT, 0, (cfgBtnH * 2) + (cfgRowGap * 2));
+  lv_obj_align(configWifiBtn, LV_ALIGN_TOP_LEFT, 0, 0);
   uiStyleLauncherButton(configWifiBtn, 0x2A6683, 0x09131E);
   lv_obj_add_event_cb(configWifiBtn, uiOpenConfigWifiSubmenuEventCb, LV_EVENT_CLICKED, nullptr);
   lv_obj_t* configWifiLabel = lv_label_create(configWifiBtn);
@@ -2544,7 +2415,7 @@ void buildUi() {
       uiBtnConfigRecordSd,
       LV_ALIGN_TOP_LEFT,
       cfgBtnW + cfgColGap,
-      (cfgBtnH * 2) + (cfgRowGap * 2));
+      0);
   uiStyleLauncherButton(uiBtnConfigRecordSd, 0x4EA7DB, 0x09131E);
   lv_obj_add_event_cb(uiBtnConfigRecordSd, uiRecordSdButtonEventCb, LV_EVENT_CLICKED, nullptr);
   uiLabelConfigRecordSd = lv_label_create(uiBtnConfigRecordSd);
@@ -2806,94 +2677,6 @@ void buildUi() {
   lv_obj_set_height(uiLabelControlsStatus, 20);
   lv_obj_set_style_text_color(uiLabelControlsStatus, lv_color_hex(0x9FB3CF), LV_PART_MAIN);
 
-  uiBuildSubmenuHeader(tabRecorder, "Transcribe");
-  lv_obj_t* recorderPanel = lv_obj_create(tabRecorder);
-  lv_obj_set_size(recorderPanel, SCREEN_WIDTH - 12, UI_CONTENT_HEIGHT - 46);
-  lv_obj_align(recorderPanel, LV_ALIGN_TOP_MID, 0, 40);
-  uiStylePanel(recorderPanel, 0x000000, 0x222222);
-  lv_obj_set_style_pad_all(recorderPanel, 8, LV_PART_MAIN);
-  lv_obj_set_scrollbar_mode(recorderPanel, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_clear_flag(recorderPanel, LV_OBJ_FLAG_SCROLLABLE);
-
-  uiLabelRecorderStatus = lv_label_create(recorderPanel);
-  lv_label_set_text(uiLabelRecorderStatus, "Select WAV file or record new audio");
-  lv_obj_set_width(uiLabelRecorderStatus, SCREEN_WIDTH - 30);
-  lv_obj_align(uiLabelRecorderStatus, LV_ALIGN_TOP_LEFT, 0, 0);
-  lv_label_set_long_mode(uiLabelRecorderStatus, LV_LABEL_LONG_DOT);
-  lv_obj_set_style_text_color(uiLabelRecorderStatus, lv_color_hex(0x9FB3CF), LV_PART_MAIN);
-
-  uiBtnRecorderToggle = lv_btn_create(recorderPanel);
-  lv_obj_set_size(uiBtnRecorderToggle, SCREEN_WIDTH - 30, 54);
-  lv_obj_align(uiBtnRecorderToggle, LV_ALIGN_TOP_LEFT, 0, 24);
-  uiStyleLauncherButton(uiBtnRecorderToggle, 0x00AAFF, 0x001A30);
-  lv_obj_add_event_cb(uiBtnRecorderToggle, uiRecorderToggleButtonEventCb, LV_EVENT_CLICKED, nullptr);
-  uiLabelRecorderToggle = lv_label_create(uiBtnRecorderToggle);
-  lv_label_set_text(uiLabelRecorderToggle, "Start Recording");
-  lv_obj_center(uiLabelRecorderToggle);
-
-  uiLabelRecorderSelected = lv_label_create(recorderPanel);
-  lv_label_set_text(uiLabelRecorderSelected, "Selected: (none)");
-  lv_obj_set_width(uiLabelRecorderSelected, SCREEN_WIDTH - 30);
-  lv_obj_align(uiLabelRecorderSelected, LV_ALIGN_TOP_LEFT, 0, 84);
-  lv_label_set_long_mode(uiLabelRecorderSelected, LV_LABEL_LONG_DOT);
-  lv_obj_set_style_text_color(uiLabelRecorderSelected, lv_color_hex(0xBFD7EA), LV_PART_MAIN);
-
-  uiLabelRecorderList = lv_label_create(recorderPanel);
-  lv_label_set_text(uiLabelRecorderList, "No files loaded");
-  lv_obj_set_width(uiLabelRecorderList, SCREEN_WIDTH - 30);
-  lv_obj_set_height(uiLabelRecorderList, 62);
-  lv_obj_align(uiLabelRecorderList, LV_ALIGN_TOP_LEFT, 0, 106);
-  lv_label_set_long_mode(uiLabelRecorderList, LV_LABEL_LONG_WRAP);
-  lv_obj_set_style_text_color(uiLabelRecorderList, lv_color_hex(0xD0D7DE), LV_PART_MAIN);
-
-  const lv_coord_t recBtnW = 48;
-  const lv_coord_t recBtnH = 28;
-  const lv_coord_t recBtnGap = 6;
-  const lv_coord_t recBtnY = 170;
-  uiBtnRecorderPrev = lv_btn_create(recorderPanel);
-  lv_obj_set_size(uiBtnRecorderPrev, recBtnW, recBtnH);
-  lv_obj_align(uiBtnRecorderPrev, LV_ALIGN_TOP_LEFT, 0, recBtnY);
-  uiStyleLauncherButton(uiBtnRecorderPrev, 0x3D8DBC, 0x111111);
-  lv_obj_add_event_cb(uiBtnRecorderPrev, uiRecorderPrevButtonEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* recorderPrevLabel = lv_label_create(uiBtnRecorderPrev);
-  lv_label_set_text(recorderPrevLabel, "Prev");
-  lv_obj_center(recorderPrevLabel);
-
-  uiBtnRecorderNext = lv_btn_create(recorderPanel);
-  lv_obj_set_size(uiBtnRecorderNext, recBtnW, recBtnH);
-  lv_obj_align(uiBtnRecorderNext, LV_ALIGN_TOP_LEFT, recBtnW + recBtnGap, recBtnY);
-  uiStyleLauncherButton(uiBtnRecorderNext, 0x3D8DBC, 0x111111);
-  lv_obj_add_event_cb(uiBtnRecorderNext, uiRecorderNextButtonEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* recorderNextLabel = lv_label_create(uiBtnRecorderNext);
-  lv_label_set_text(recorderNextLabel, "Next");
-  lv_obj_center(recorderNextLabel);
-
-  uiBtnRecorderRefresh = lv_btn_create(recorderPanel);
-  lv_obj_set_size(uiBtnRecorderRefresh, recBtnW, recBtnH);
-  lv_obj_align(
-      uiBtnRecorderRefresh,
-      LV_ALIGN_TOP_LEFT,
-      (recBtnW + recBtnGap) * 2,
-      recBtnY);
-  uiStyleLauncherButton(uiBtnRecorderRefresh, 0x3D8DBC, 0x111111);
-  lv_obj_add_event_cb(uiBtnRecorderRefresh, uiRecorderRefreshButtonEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* recorderRefreshLabel = lv_label_create(uiBtnRecorderRefresh);
-  lv_label_set_text(recorderRefreshLabel, "Scan");
-  lv_obj_center(recorderRefreshLabel);
-
-  uiBtnRecorderTranscribe = lv_btn_create(recorderPanel);
-  lv_obj_set_size(uiBtnRecorderTranscribe, recBtnW, recBtnH);
-  lv_obj_align(
-      uiBtnRecorderTranscribe,
-      LV_ALIGN_TOP_LEFT,
-      (recBtnW + recBtnGap) * 3,
-      recBtnY);
-  uiStyleLauncherButton(uiBtnRecorderTranscribe, 0x2D6A50, 0x0A1612);
-  lv_obj_add_event_cb(uiBtnRecorderTranscribe, uiRecorderTranscribeButtonEventCb, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* recorderTranscribeLabel = lv_label_create(uiBtnRecorderTranscribe);
-  lv_label_set_text(recorderTranscribeLabel, "STT");
-  lv_obj_center(recorderTranscribeLabel);
-
   uiBuildSubmenuHeader(tabDiagnostics, "System");
   lv_obj_t* diagPanel = lv_obj_create(tabDiagnostics);
   lv_obj_set_size(diagPanel, SCREEN_WIDTH - 12, UI_CONTENT_HEIGHT - 46);
@@ -2947,46 +2730,149 @@ void buildUi() {
   lv_obj_set_style_text_align(uiLabelDiagnosticsTouchMap, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
   lv_obj_center(uiLabelDiagnosticsTouchMap);
 
-  uiBuildSubmenuHeader(tabLogs, "History");
+  uiBuildSubmenuHeader(tabRecorder, "Recorder");
+  lv_obj_t* recorderPanel = lv_obj_create(tabRecorder);
+  lv_obj_set_size(recorderPanel, SCREEN_WIDTH - 12, UI_CONTENT_HEIGHT - 46);
+  lv_obj_align(recorderPanel, LV_ALIGN_TOP_MID, 0, 40);
+  uiStylePanel(recorderPanel, 0x060A10, 0x1A2B3C);
+  lv_obj_set_style_pad_all(recorderPanel, 8, LV_PART_MAIN);
+  lv_obj_set_scrollbar_mode(recorderPanel, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_clear_flag(recorderPanel, LV_OBJ_FLAG_SCROLLABLE);
+
+  uiBtnRecorderToggle = lv_btn_create(recorderPanel);
+  lv_obj_set_size(uiBtnRecorderToggle, SCREEN_WIDTH - 28, 34);
+  lv_obj_align(uiBtnRecorderToggle, LV_ALIGN_TOP_MID, 0, 0);
+  uiStyleLauncherButton(uiBtnRecorderToggle, 0x00AAFF, 0x001A30);
+  lv_obj_add_event_cb(uiBtnRecorderToggle, uiRecorderToggleButtonEventCb, LV_EVENT_CLICKED, nullptr);
+  uiLabelRecorderToggle = lv_label_create(uiBtnRecorderToggle);
+  lv_label_set_text(uiLabelRecorderToggle, "Start Recording");
+  lv_obj_center(uiLabelRecorderToggle);
+
+  uiLabelRecorderStatus = lv_label_create(recorderPanel);
+  lv_label_set_text(uiLabelRecorderStatus, "Ready");
+  lv_obj_set_width(uiLabelRecorderStatus, SCREEN_WIDTH - 30);
+  lv_obj_align(uiLabelRecorderStatus, LV_ALIGN_TOP_LEFT, 0, 38);
+  lv_label_set_long_mode(uiLabelRecorderStatus, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_color(uiLabelRecorderStatus, lv_color_hex(0x9FB3CF), LV_PART_MAIN);
+
+  uiLabelRecorderSelected = lv_label_create(recorderPanel);
+  lv_label_set_text(uiLabelRecorderSelected, "Selected: (none)");
+  lv_obj_set_width(uiLabelRecorderSelected, SCREEN_WIDTH - 30);
+  lv_obj_align(uiLabelRecorderSelected, LV_ALIGN_TOP_LEFT, 0, 58);
+  lv_label_set_long_mode(uiLabelRecorderSelected, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_color(uiLabelRecorderSelected, lv_color_hex(0x93C5FD), LV_PART_MAIN);
+
+  uiLabelRecorderList = lv_label_create(recorderPanel);
+  lv_label_set_text(uiLabelRecorderList, "No /voice/*.wav files");
+  lv_obj_set_width(uiLabelRecorderList, SCREEN_WIDTH - 30);
+  lv_obj_align(uiLabelRecorderList, LV_ALIGN_TOP_LEFT, 0, 78);
+  lv_label_set_long_mode(uiLabelRecorderList, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_color(uiLabelRecorderList, lv_color_hex(0xE2E8F0), LV_PART_MAIN);
+
+  {
+    const lv_coord_t recBtnY = 154;
+    const lv_coord_t recBtnH = 28;
+    const lv_coord_t recBtnGap = 4;
+    const lv_coord_t recContentW = SCREEN_WIDTH - 28;
+    const lv_coord_t recBtnW = (recContentW - recBtnGap * 3) / 4;
+
+    uiBtnRecorderPrev = lv_btn_create(recorderPanel);
+    lv_obj_set_size(uiBtnRecorderPrev, recBtnW, recBtnH);
+    lv_obj_align(uiBtnRecorderPrev, LV_ALIGN_TOP_LEFT, 0, recBtnY);
+    uiStyleLauncherButton(uiBtnRecorderPrev, 0x2A6683, 0x09131E);
+    lv_obj_add_event_cb(uiBtnRecorderPrev, uiRecorderPrevButtonEventCb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* recPrevLabel = lv_label_create(uiBtnRecorderPrev);
+    lv_label_set_text(recPrevLabel, "Prev");
+    lv_obj_center(recPrevLabel);
+
+    uiBtnRecorderNext = lv_btn_create(recorderPanel);
+    lv_obj_set_size(uiBtnRecorderNext, recBtnW, recBtnH);
+    lv_obj_align(uiBtnRecorderNext, LV_ALIGN_TOP_LEFT, recBtnW + recBtnGap, recBtnY);
+    uiStyleLauncherButton(uiBtnRecorderNext, 0x2A6683, 0x09131E);
+    lv_obj_add_event_cb(uiBtnRecorderNext, uiRecorderNextButtonEventCb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* recNextLabel = lv_label_create(uiBtnRecorderNext);
+    lv_label_set_text(recNextLabel, "Next");
+    lv_obj_center(recNextLabel);
+
+    uiBtnRecorderRefresh = lv_btn_create(recorderPanel);
+    lv_obj_set_size(uiBtnRecorderRefresh, recBtnW, recBtnH);
+    lv_obj_align(uiBtnRecorderRefresh, LV_ALIGN_TOP_LEFT, (recBtnW + recBtnGap) * 2, recBtnY);
+    uiStyleLauncherButton(uiBtnRecorderRefresh, 0x4EA7DB, 0x09131E);
+    lv_obj_add_event_cb(uiBtnRecorderRefresh, uiRecorderRefreshButtonEventCb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* recRefreshLabel = lv_label_create(uiBtnRecorderRefresh);
+    lv_label_set_text(recRefreshLabel, "Refresh");
+    lv_obj_center(recRefreshLabel);
+
+    uiBtnRecorderTranscribe = lv_btn_create(recorderPanel);
+    lv_obj_set_size(uiBtnRecorderTranscribe, recBtnW, recBtnH);
+    lv_obj_align(uiBtnRecorderTranscribe, LV_ALIGN_TOP_LEFT, (recBtnW + recBtnGap) * 3, recBtnY);
+    uiStyleLauncherButton(uiBtnRecorderTranscribe, 0x2D6A50, 0x0A1612);
+    lv_obj_add_event_cb(uiBtnRecorderTranscribe, uiRecorderTranscribeButtonEventCb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* recSttLabel = lv_label_create(uiBtnRecorderTranscribe);
+    lv_label_set_text(recSttLabel, "STT");
+    lv_obj_center(recSttLabel);
+  }
+
+  uiBuildSubmenuHeader(tabLogs, "Logs");
   lv_obj_t* logsPanel = lv_obj_create(tabLogs);
   lv_obj_set_size(logsPanel, SCREEN_WIDTH - 12, UI_CONTENT_HEIGHT - 46);
   lv_obj_align(logsPanel, LV_ALIGN_TOP_MID, 0, 40);
-  uiStylePanel(logsPanel, 0x060A13, 0x1A2338);
+  uiStylePanel(logsPanel, 0x06090E, 0x1A2030);
   lv_obj_set_style_pad_all(logsPanel, 8, LV_PART_MAIN);
   lv_obj_set_scrollbar_mode(logsPanel, LV_SCROLLBAR_MODE_OFF);
   lv_obj_clear_flag(logsPanel, LV_OBJ_FLAG_SCROLLABLE);
 
-  lv_obj_t* transcriptLabel = lv_label_create(logsPanel);
-  lv_label_set_text(transcriptLabel, "Transcript");
-  lv_obj_set_style_text_color(transcriptLabel, lv_color_hex(0xFDE68A), LV_PART_MAIN);
-  lv_obj_align(transcriptLabel, LV_ALIGN_TOP_LEFT, 0, 0);
+  lv_obj_t* logsYouLabel = lv_label_create(logsPanel);
+  lv_label_set_text(logsYouLabel, "You:");
+  lv_obj_set_style_text_color(logsYouLabel, lv_color_hex(0xBFDBFE), LV_PART_MAIN);
+  lv_obj_align(logsYouLabel, LV_ALIGN_TOP_LEFT, 0, 0);
 
   uiTaTranscript = lv_textarea_create(logsPanel);
-  lv_obj_set_size(uiTaTranscript, SCREEN_WIDTH - 30, 70);
+  lv_obj_set_size(uiTaTranscript, SCREEN_WIDTH - 30, 52);
   lv_obj_align(uiTaTranscript, LV_ALIGN_TOP_LEFT, 0, 18);
   lv_textarea_set_text(uiTaTranscript, "(none)");
-  lv_obj_set_style_radius(uiTaTranscript, 8, LV_PART_MAIN);
   lv_obj_set_style_bg_color(uiTaTranscript, lv_color_hex(0x000000), LV_PART_MAIN);
-  lv_obj_set_style_text_color(uiTaTranscript, lv_color_hex(0xEAF2FF), LV_PART_MAIN);
-  lv_obj_clear_flag(uiTaTranscript, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_clear_flag(uiTaTranscript, LV_OBJ_FLAG_CLICK_FOCUSABLE);
-  lv_obj_set_scrollbar_mode(uiTaTranscript, LV_SCROLLBAR_MODE_ACTIVE);
+  lv_obj_set_style_text_color(uiTaTranscript, lv_color_hex(0xBFDBFE), LV_PART_MAIN);
+  lv_obj_set_style_radius(uiTaTranscript, 6, LV_PART_MAIN);
 
-  lv_obj_t* replyLabel = lv_label_create(logsPanel);
-  lv_label_set_text(replyLabel, "Reply");
-  lv_obj_set_style_text_color(replyLabel, lv_color_hex(0xFDE68A), LV_PART_MAIN);
-  lv_obj_align(replyLabel, LV_ALIGN_TOP_LEFT, 0, 94);
+  lv_obj_t* logsReplyLabel = lv_label_create(logsPanel);
+  lv_label_set_text(logsReplyLabel, "Reply:");
+  lv_obj_set_style_text_color(logsReplyLabel, lv_color_hex(0xA7F3D0), LV_PART_MAIN);
+  lv_obj_align(logsReplyLabel, LV_ALIGN_TOP_LEFT, 0, 76);
 
   uiTaReply = lv_textarea_create(logsPanel);
-  lv_obj_set_size(uiTaReply, SCREEN_WIDTH - 30, 84);
-  lv_obj_align(uiTaReply, LV_ALIGN_TOP_LEFT, 0, 112);
+  lv_obj_set_size(uiTaReply, SCREEN_WIDTH - 30, 52);
+  lv_obj_align(uiTaReply, LV_ALIGN_TOP_LEFT, 0, 94);
   lv_textarea_set_text(uiTaReply, "(none)");
-  lv_obj_set_style_radius(uiTaReply, 8, LV_PART_MAIN);
   lv_obj_set_style_bg_color(uiTaReply, lv_color_hex(0x000000), LV_PART_MAIN);
-  lv_obj_set_style_text_color(uiTaReply, lv_color_hex(0xEAF2FF), LV_PART_MAIN);
-  lv_obj_clear_flag(uiTaReply, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_clear_flag(uiTaReply, LV_OBJ_FLAG_CLICK_FOCUSABLE);
-  lv_obj_set_scrollbar_mode(uiTaReply, LV_SCROLLBAR_MODE_ACTIVE);
+  lv_obj_set_style_text_color(uiTaReply, lv_color_hex(0xA7F3D0), LV_PART_MAIN);
+  lv_obj_set_style_radius(uiTaReply, 6, LV_PART_MAIN);
+
+  {
+    const lv_coord_t logsBtnY = 152;
+    const lv_coord_t logsBtnH = 28;
+    const lv_coord_t logsBtnGap = 6;
+    const lv_coord_t logsContentW = SCREEN_WIDTH - 28;
+    const lv_coord_t logsBtnW = (logsContentW - logsBtnGap) / 2;
+
+    lv_obj_t* logsSttNotesBtn = lv_btn_create(logsPanel);
+    lv_obj_set_size(logsSttNotesBtn, logsBtnW, logsBtnH);
+    lv_obj_align(logsSttNotesBtn, LV_ALIGN_TOP_LEFT, 0, logsBtnY);
+    uiStyleLauncherButton(logsSttNotesBtn, 0x2A6683, 0x09131E);
+    lv_obj_add_event_cb(logsSttNotesBtn, uiNotesAddTranscriptButtonEventCb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* sttNotesLabel = lv_label_create(logsSttNotesBtn);
+    lv_label_set_text(sttNotesLabel, "STT to Notes");
+    lv_obj_center(sttNotesLabel);
+
+    lv_obj_t* logsReplyNotesBtn = lv_btn_create(logsPanel);
+    lv_obj_set_size(logsReplyNotesBtn, logsBtnW, logsBtnH);
+    lv_obj_align(logsReplyNotesBtn, LV_ALIGN_TOP_LEFT, logsBtnW + logsBtnGap, logsBtnY);
+    uiStyleLauncherButton(logsReplyNotesBtn, 0x2D6A50, 0x0A1612);
+    lv_obj_add_event_cb(logsReplyNotesBtn, uiNotesAddReplyButtonEventCb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* replyNotesLabel = lv_label_create(logsReplyNotesBtn);
+    lv_label_set_text(replyNotesLabel, "Reply to Notes");
+    lv_obj_center(replyNotesLabel);
+  }
 
   lv_obj_move_foreground(uiStatusBar);
   lv_obj_move_foreground(uiBottomNavBar);
@@ -3166,12 +3052,13 @@ void uiUpdateStatus(uint32_t nowMs) {
 
   const bool tabLauncherActive = uiCurrentTabIndex == UI_TAB_INDEX_LAUNCHER;
   const bool tabNotesActive = uiCurrentTabIndex == UI_TAB_INDEX_NOTES;
-  const bool tabConfigActive = uiCurrentTabIndex == UI_TAB_INDEX_CONFIG;
-  const bool tabAssistantActive = uiCurrentTabIndex == UI_TAB_INDEX_ASSISTANT;
+  const bool tabSettingsActive = uiCurrentTabIndex == UI_TAB_INDEX_SETTINGS;
+  const bool tabSystemActive = uiCurrentTabIndex == UI_TAB_INDEX_SYSTEM;
+  const bool tabConfigActive = uiCurrentTabIndex == UI_TAB_INDEX_SETTINGS;
+  const bool tabDiagnosticsActive = uiCurrentTabIndex == UI_TAB_INDEX_SYSTEM;
   const bool tabControlsActive = uiCurrentTabIndex == UI_TAB_INDEX_CONTROLS;
-  const bool tabDiagnosticsActive = uiCurrentTabIndex == UI_TAB_INDEX_DIAGNOSTICS;
-  const bool tabLogsActive = uiCurrentTabIndex == UI_TAB_INDEX_LOGS;
   const bool tabRecorderActive = uiCurrentTabIndex == UI_TAB_INDEX_RECORDER;
+  const bool tabLogsActive = uiCurrentTabIndex == UI_TAB_INDEX_LOGS;
 
   const String launcherStateLine = String("State: ") + stateName(state);
   const String assistantStateLine = String("State: ") + stateName(state) + "  " + stateAgeSec + "s";
@@ -3208,81 +3095,6 @@ void uiUpdateStatus(uint32_t nowMs) {
         uiLabelLauncherHint,
         state == AssistantState::Error ? lv_color_hex(0xFCA5A5) : lv_color_hex(0x94A3B8),
         LV_PART_MAIN);
-  }
-  if (tabAssistantActive && uiLabelAssistantState) {
-    lv_label_set_text(uiLabelAssistantState, clipText(assistantStateLine, 60).c_str());
-    lv_obj_set_style_text_color(uiLabelAssistantState, uiStateColor(state), LV_PART_MAIN);
-  }
-  if (tabAssistantActive && uiLabelAssistantDetail) {
-    lv_label_set_text(uiLabelAssistantDetail, clipText(String("Detail: ") + stateDetail, 110).c_str());
-    lv_obj_set_style_text_color(
-        uiLabelAssistantDetail,
-        state == AssistantState::Error ? lv_color_hex(0xF87171) : lv_color_hex(0xCBD5E1),
-        LV_PART_MAIN);
-  }
-  if (tabAssistantActive && uiLabelAssistantWifi) {
-    lv_label_set_text(uiLabelAssistantWifi, clipText(wifiLine, 60).c_str());
-    lv_obj_set_style_text_color(
-        uiLabelAssistantWifi,
-        WiFi.status() == WL_CONNECTED ? lv_color_hex(0x86EFAC) : lv_color_hex(0xFCA5A5),
-        LV_PART_MAIN);
-  }
-  if (tabAssistantActive && uiLabelAssistantMic) {
-    String micLine;
-    if (state == AssistantState::Listening) {
-      micLine =
-          String("Mic live: ") +
-          String(listeningCapturedMs / 1000.0f, 1) + "s  rms " + String(listeningFrameRms, 4) +
-          "  pk " + String(listeningFramePeak, 4);
-    } else {
-      micLine =
-          String("Last cap: ") +
-          formatMsCompact(lastCaptureMs) +
-          "  rms " + String(lastCaptureRms, 4) +
-          "  pk " + String(lastCapturePeak, 4);
-    }
-    lv_label_set_text(uiLabelAssistantMic, clipText(micLine, 64).c_str());
-    lv_obj_set_style_text_color(uiLabelAssistantMic, lv_color_hex(0xA5F3FC), LV_PART_MAIN);
-  }
-  if (tabAssistantActive && uiLabelAssistantHint) {
-    String hint = String(uiStateHint(state));
-    if (state == AssistantState::Idle) {
-      hint += String(" | HF ") + (handsFreeEnabled ? "on" : "off");
-    }
-    if (stopMode && cycleCancelRequested) {
-      hint = "Stop requested. Wrapping up current step...";
-    }
-    lv_label_set_text(uiLabelAssistantHint, clipText(hint, 84).c_str());
-  }
-  if (tabAssistantActive && uiLabelAssistantYou) {
-    const String youLine = String("You: ") + (lastTranscript.length() ? clipText(lastTranscript, 72) : "(none)");
-    lv_label_set_text(uiLabelAssistantYou, youLine.c_str());
-  }
-  if (tabAssistantActive && uiLabelAssistantReply) {
-    const String replyLine = String("Assistant: ") + (lastReply.length() ? clipText(lastReply, 66) : "(none)");
-    lv_label_set_text(uiLabelAssistantReply, replyLine.c_str());
-  }
-
-  if (tabControlsActive && uiBtnControlRepeat) {
-    if (busy || lastReply.length() == 0) {
-      lv_obj_add_state(uiBtnControlRepeat, LV_STATE_DISABLED);
-    } else {
-      lv_obj_clear_state(uiBtnControlRepeat, LV_STATE_DISABLED);
-    }
-  }
-  if (tabControlsActive && uiBtnControlWifi) {
-    if (busy) {
-      lv_obj_add_state(uiBtnControlWifi, LV_STATE_DISABLED);
-    } else {
-      lv_obj_clear_state(uiBtnControlWifi, LV_STATE_DISABLED);
-    }
-  }
-  if (tabControlsActive && uiBtnControlRecover) {
-    if (busy) {
-      lv_obj_add_state(uiBtnControlRecover, LV_STATE_DISABLED);
-    } else {
-      lv_obj_clear_state(uiBtnControlRecover, LV_STATE_DISABLED);
-    }
   }
   if (tabConfigActive && uiBtnConfigRecordSd) {
     if (busy && !sdRecorderActive) {
@@ -3326,14 +3138,14 @@ void uiUpdateStatus(uint32_t nowMs) {
 #endif
   }
   if (tabNotesActive && uiBtnNotesClear) {
-    lv_obj_t* replyLabel = lv_obj_get_child(uiBtnNotesClear, 0);
-    if (lastReply.length() == 0) {
+    lv_obj_t* clearLabel = lv_obj_get_child(uiBtnNotesClear, 0);
+    if (notesText.length() == 0) {
       lv_obj_add_state(uiBtnNotesClear, LV_STATE_DISABLED);
     } else {
       lv_obj_clear_state(uiBtnNotesClear, LV_STATE_DISABLED);
     }
-    if (replyLabel) {
-      lv_label_set_text(replyLabel, "Reply");
+    if (clearLabel) {
+      lv_label_set_text(clearLabel, "Clear");
     }
   }
 
@@ -3697,6 +3509,7 @@ bool readChunkedHttpBody(
       return false;
     }
     const size_t chunkSize = static_cast<size_t>(parsed);
+    lastProgressMs = millis();
 
     if (chunkSize == 0) {
       while (true) {
@@ -3880,18 +3693,27 @@ bool sendRawHttpRequest(
     outError = "URL parse failed";
     return false;
   }
-  if (secure) {
-    outCode = HTTPC_ERROR_NOT_CONNECTED;
-    outError = "raw HTTP path only";
-    return false;
-  }
+  WiFiClient plainClient;
+  WiFiClientSecure secureClient;
+  WiFiClient* client = nullptr;
 
-  WiFiClient client;
-  client.setTimeout(STT_IO_TIMEOUT_MS);
-  if (!client.connect(host.c_str(), port)) {
-    outCode = HTTPC_ERROR_CONNECTION_REFUSED;
-    outError = "connect failed";
-    return false;
+  if (secure) {
+    secureClient.setInsecure();
+    secureClient.setTimeout(STT_IO_TIMEOUT_MS);
+    if (!secureClient.connect(host.c_str(), port)) {
+      outCode = HTTPC_ERROR_CONNECTION_REFUSED;
+      outError = "connect failed";
+      return false;
+    }
+    client = &secureClient;
+  } else {
+    plainClient.setTimeout(STT_IO_TIMEOUT_MS);
+    if (!plainClient.connect(host.c_str(), port)) {
+      outCode = HTTPC_ERROR_CONNECTION_REFUSED;
+      outError = "connect failed";
+      return false;
+    }
+    client = &plainClient;
   }
 
   String request =
@@ -3905,9 +3727,9 @@ bool sendRawHttpRequest(
   }
   request += "Connection: close\r\n\r\n";
 
-  const size_t headerWritten = client.print(request);
+  const size_t headerWritten = client->print(request);
   if (headerWritten != request.length()) {
-    client.stop();
+    client->stop();
     outCode = HTTPC_ERROR_SEND_HEADER_FAILED;
     outError = "send header failed";
     return false;
@@ -3919,20 +3741,20 @@ bool sendRawHttpRequest(
     while (sent < payloadBytes) {
       const size_t remaining = payloadBytes - sent;
       const size_t chunk = remaining > 1024 ? 1024 : remaining;
-      const size_t written = client.write(payload + sent, chunk);
+      const size_t written = client->write(payload + sent, chunk);
       if (written > 0) {
         sent += written;
         lastProgressMs = millis();
         continue;
       }
-      if (!client.connected()) {
-        client.stop();
+      if (!client->connected()) {
+        client->stop();
         outCode = HTTPC_ERROR_CONNECTION_LOST;
         outError = "connection lost while sending";
         return false;
       }
       if ((millis() - lastProgressMs) > STT_IO_TIMEOUT_MS) {
-        client.stop();
+        client->stop();
         outCode = HTTPC_ERROR_SEND_PAYLOAD_FAILED;
         outError = "send payload timeout";
         return false;
@@ -3944,26 +3766,26 @@ bool sendRawHttpRequest(
   int contentLength = -1;
   bool chunked = false;
   if (!readHttpResponseHead(
-          client,
+          *client,
           outCode,
           contentLength,
           chunked,
           outContentType,
           outError)) {
-    client.stop();
+    client->stop();
     outCode = HTTPC_ERROR_READ_TIMEOUT;
     return false;
   }
 
-  if (!readHttpResponseBody(client, contentLength, chunked, outBody, outError)) {
-    client.stop();
+  if (!readHttpResponseBody(*client, contentLength, chunked, outBody, outError)) {
+    client->stop();
     if (outCode == 0) {
       outCode = HTTPC_ERROR_READ_TIMEOUT;
     }
     return false;
   }
 
-  client.stop();
+  client->stop();
   return true;
 }
 
@@ -3989,23 +3811,32 @@ bool postSttPcmOverRawHttp(
     outError = "STT URL parse failed";
     return false;
   }
-  if (secure) {
-    outCode = HTTPC_ERROR_NOT_CONNECTED;
-    outError = "STT raw HTTP path only";
-    return false;
-  }
   if (!samples || sampleCount == 0) {
     outCode = HTTPC_ERROR_SEND_PAYLOAD_FAILED;
     outError = "STT payload empty";
     return false;
   }
 
-  WiFiClient client;
-  client.setTimeout(STT_IO_TIMEOUT_MS);
-  if (!client.connect(host.c_str(), port)) {
-    outCode = HTTPC_ERROR_CONNECTION_REFUSED;
-    outError = "STT connect failed";
-    return false;
+  WiFiClient plainClient;
+  WiFiClientSecure secureClient;
+  WiFiClient* client = nullptr;
+  if (secure) {
+    secureClient.setInsecure();
+    secureClient.setTimeout(STT_IO_TIMEOUT_MS);
+    if (!secureClient.connect(host.c_str(), port)) {
+      outCode = HTTPC_ERROR_CONNECTION_REFUSED;
+      outError = "STT connect failed";
+      return false;
+    }
+    client = &secureClient;
+  } else {
+    plainClient.setTimeout(STT_IO_TIMEOUT_MS);
+    if (!plainClient.connect(host.c_str(), port)) {
+      outCode = HTTPC_ERROR_CONNECTION_REFUSED;
+      outError = "STT connect failed";
+      return false;
+    }
+    client = &plainClient;
   }
 
   const size_t pcmBytes = sampleCount * sizeof(int16_t);
@@ -4019,9 +3850,9 @@ bool postSttPcmOverRawHttp(
       "Content-Length: " + String(wavBytes) + "\r\n" +
       "Connection: close\r\n\r\n";
 
-  const size_t headerWritten = client.print(request);
+  const size_t headerWritten = client->print(request);
   if (headerWritten != request.length()) {
-    client.stop();
+    client->stop();
     outCode = HTTPC_ERROR_SEND_HEADER_FAILED;
     outError = "STT send header failed";
     return false;
@@ -4032,20 +3863,20 @@ bool postSttPcmOverRawHttp(
   size_t sent = 0;
   uint32_t lastProgressMs = millis();
   while (sent < sizeof(wavHeader)) {
-    const size_t written = client.write(wavHeader + sent, sizeof(wavHeader) - sent);
+    const size_t written = client->write(wavHeader + sent, sizeof(wavHeader) - sent);
     if (written > 0) {
       sent += written;
       lastProgressMs = millis();
       continue;
     }
-    if (!client.connected()) {
-      client.stop();
+    if (!client->connected()) {
+      client->stop();
       outCode = HTTPC_ERROR_CONNECTION_LOST;
       outError = "STT connection lost while sending header";
       return false;
     }
     if ((millis() - lastProgressMs) > STT_IO_TIMEOUT_MS) {
-      client.stop();
+      client->stop();
       outCode = HTTPC_ERROR_SEND_PAYLOAD_FAILED;
       outError = "STT send header timeout";
       return false;
@@ -4059,20 +3890,20 @@ bool postSttPcmOverRawHttp(
   while (sent < pcmBytes) {
     const size_t remaining = pcmBytes - sent;
     const size_t chunk = remaining > 2048 ? 2048 : remaining;
-    const size_t written = client.write(pcm + sent, chunk);
+    const size_t written = client->write(pcm + sent, chunk);
     if (written > 0) {
       sent += written;
       lastProgressMs = millis();
       continue;
     }
-    if (!client.connected()) {
-      client.stop();
+    if (!client->connected()) {
+      client->stop();
       outCode = HTTPC_ERROR_CONNECTION_LOST;
       outError = "STT connection lost while sending PCM";
       return false;
     }
     if ((millis() - lastProgressMs) > STT_IO_TIMEOUT_MS) {
-      client.stop();
+      client->stop();
       outCode = HTTPC_ERROR_SEND_PAYLOAD_FAILED;
       outError = "STT send PCM timeout";
       return false;
@@ -4084,13 +3915,13 @@ bool postSttPcmOverRawHttp(
   bool chunked = false;
   String contentType;
   if (!readHttpResponseHead(
-          client,
+          *client,
           outCode,
           contentLength,
           chunked,
           contentType,
           outError)) {
-    client.stop();
+    client->stop();
     outCode = HTTPC_ERROR_READ_TIMEOUT;
     if (outError.length() > 0) {
       outError = String("STT ") + outError;
@@ -4098,8 +3929,8 @@ bool postSttPcmOverRawHttp(
     return false;
   }
 
-  if (!readHttpResponseBody(client, contentLength, chunked, outBody, outError)) {
-    client.stop();
+  if (!readHttpResponseBody(*client, contentLength, chunked, outBody, outError)) {
+    client->stop();
     if (outCode == 0) {
       outCode = HTTPC_ERROR_READ_TIMEOUT;
     }
@@ -4109,7 +3940,7 @@ bool postSttPcmOverRawHttp(
     return false;
   }
 
-  client.stop();
+  client->stop();
   return true;
 }
 

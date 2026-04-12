@@ -14,8 +14,9 @@ if ($cmd) {
   $arduinoCli = $cmd.Source
 } else {
   $fallbacks = @(
-    "C:\\Users\\Justin\\.vscode\\extensions\\vscode-arduino.vscode-arduino-community-0.7.2-win32-x64\\assets\\platform\\win32-x64\\arduino-cli\\arduino-cli.exe",
-    "C:\\Users\\Justin\\.vscode\\extensions\\thelastoutpostworkshop.arduino-maker-workshop-1.1.4-win32-x64\\arduino_cli\\win32\\arduino-cli.exe"
+    "$PSScriptRoot\arduino-cli.exe",
+    "C:\Users\Justin\.vscode\extensions\vscode-arduino.vscode-arduino-community-0.7.2-win32-x64\assets\platform\win32-x64\arduino-cli\arduino-cli.exe",
+    "C:\Users\Justin\.vscode\extensions\thelastoutpostworkshop.arduino-maker-workshop-1.1.4-win32-x64\arduino_cli\win32\arduino-cli.exe"
   )
   foreach ($candidate in $fallbacks) {
     if (Test-Path $candidate) {
