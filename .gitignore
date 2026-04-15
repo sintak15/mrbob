@@ -1,0 +1,12 @@
+build/
+build-default/
+build-sr/
+build-*/
+dist/
+.vendorpy/
+__pycache__/
+*.bin
+*.elf
+*.map
+*.partitions.bin
+secrets.h

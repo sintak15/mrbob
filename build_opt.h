@@ -1,0 +1,3 @@
+-DUSER_SETUP_LOADED
+-DLV_CONF_INCLUDE_SIMPLE
+-include c:/Users/justi/Documents/Arduino/mrbob/tft_setup.h
