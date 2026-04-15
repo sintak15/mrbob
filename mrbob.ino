@@ -405,6 +405,13 @@ void loop() {
         case TftDisplay::UiActionType::WifiDisconnect:
           wifiSettings.disconnect();
           break;
+        case TftDisplay::UiActionType::VoiceToggle:
+          if (assistant.isVoiceSessionActive()) {
+            assistant.cancelVoiceSession();
+          } else {
+            assistant.startVoiceSession();
+          }
+          break;
         case TftDisplay::UiActionType::None:
         default:
           break;
